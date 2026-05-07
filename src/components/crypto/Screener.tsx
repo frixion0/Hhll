@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { useCryptoStore } from '@/store/cryptoStore';
-import { CHART_PR, LINE_STYLES } from '@/lib/constants';
+import { CHART_PR, LINE_STYLES, COL_DEFS } from '@/lib/constants';
 import { formatVol, formatPrice, fpa, getCandleCountdown, hexToRgba, formatChartVol, getTimeLabel, getFullTimeLabel, formatMarkdown } from '@/lib/formatters';
 import type { Candle, IndicatorData, ColumnKey, ChartGesture, Timeframe, ChartInterval, CryptoPair } from '@/lib/types';
 import { createEmptyIndicatorData } from '@/lib/indicators';
@@ -112,6 +112,10 @@ export default function Screener() {
   const chartDragRef = useRef({ active: false, startX: 0, startOffset: 0 });
   const [tick, setTick] = useState(0);
   const aiFetchingRef = useRef(false);
+  const [dragColIdx, setDragColIdx] = useState<number | null>(null);
+  const [gitStatus, setGitStatus] = useState<{ branch: string; changes: number } | null>(null);
+  const [gitPushing, setGitPushing] = useState(false);
+  const [gitMsg, setGitMsg] = useState<string | null>(null);
 
   const scheduleRender = useCallback(() => setTick(n => n + 1), []);
 
@@ -626,10 +630,21 @@ export default function Screener() {
       const ci = Math.floor(mx / cW); const cdi = startIdx + ci;
       if (cdi >= 0 && cdi < candles.length) {
         const hcd = candles[cdi]; const hcol = hcd.c >= hcd.o ? GREEN : RED;
-        const htm = getFullTimeLabel(hcd.t) + ' O:' + fpa(hcd.o) + ' H:' + fpa(hcd.h) + ' L:' + fpa(hcd.l) + ' C:' + fpa(hcd.c);
+        const vol = pp['vol'] ? ' V:' + formatChartVol(hcd.v) : '';
+        const chg = ((hcd.c - hcd.o) / (hcd.o || 1) * 100);
+        const chgStr = ` (${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%)`;
+        const htm = getFullTimeLabel(hcd.t) + ' O:' + fpa(hcd.o) + ' H:' + fpa(hcd.h) + ' L:' + fpa(hcd.l) + ' C:' + fpa(hcd.c) + vol + chgStr;
         ctx.font = '9px JetBrains Mono'; const tw = ctx.measureText(htm).width + 10;
         ctx.fillStyle = 'rgba(30,32,38,0.92)'; ctx.fillRect(Math.min(mx + 10, chartW - tw - 4), PT + 1, tw, 16);
         ctx.fillStyle = hcol; ctx.textAlign = 'left'; ctx.fillText(htm, Math.min(mx + 10, chartW - tw - 4) + 5, PT + 12);
+        // Volume scale in volume panel
+        if (pp['vol'] && my >= pp['vol'].top && my <= pp['vol'].top + pp['vol'].h) {
+          const volPct = 1 - (my - pp['vol'].top) / pp['vol'].h;
+          const volVal = volPct * (mxV || 1);
+          ctx.fillStyle = '#2b3139'; ctx.fillRect(chartW, my - 9, PR, 18);
+          ctx.fillStyle = '#eaecef'; ctx.font = '9px JetBrains Mono'; ctx.textAlign = 'left';
+          ctx.fillText(formatChartVol(volVal), chartW + 4, my + 3);
+        }
       }
     }
 
@@ -790,37 +805,28 @@ export default function Screener() {
             <table style={{ fontSize: tableFontSize + 'px' }}>
               <thead>
                 <tr>
-                  <th className="col-rank">#</th>
-                  <th className="col-sym">Symbol</th>
-                  <th className="col-price">Price</th>
-                  {tfs.map(tf => (
-                    <th key={tf} className={`col-pct${rankBy === tf ? ' active-header' : ''}`} data-tf={tf}>{tf.toUpperCase()}</th>
+                  {custom.columnOrder.filter(k => custom.columnVisibility[k]).map(key => (
+                    <th key={key} className={COL_DEFS[key].class + (COL_DEFS[key].tf && rankBy === COL_DEFS[key].tf ? ' active-header' : '')}>{COL_DEFS[key].label}</th>
                   ))}
-                  <th className="col-vol">24H Vol</th>
-                  <th className="col-action"></th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? <TableSkeleton /> : top60.map((p, i) => {
                   const bd = buildBadges(p);
                   const isWl = watchlist.has(p.symbol);
+                  const visibleCols = custom.columnOrder.filter(k => custom.columnVisibility[k]);
                   return (
                     <tr key={p.symbol} className={bd.golden ? 'golden-zone' : ''} style={{ cursor: 'pointer' }}>
-                      <td className="col-rank" style={{ color: 'var(--dim)', fontSize: 11 }}>{i + 1}</td>
-                      <td className="col-sym" onClick={() => openChart(p.symbol)}>
-                        <span dangerouslySetInnerHTML={{ __html: bd.badges }} /> {p.symbol}
-                      </td>
-                      <td className="col-price">{formatPrice(p.price)}</td>
-                      {tfs.map(tf => (
-                        <td key={tf} className="col-pct"><PctCell val={p[tf]} active={rankBy === tf} /></td>
-                      ))}
-                      <td className="col-vol" style={{ fontSize: tableFontSize > 12 ? 11 : tableFontSize - 1 }}>{formatVol(p.vol24h)}</td>
-                      <td className="col-action">
-                        <button className="btn-add" onClick={(e) => { e.stopPropagation(); store.toggleWatch(p.symbol); }}
-                          style={isWl ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}>
-                          {isWl ? '★' : '+'}
-                        </button>
-                      </td>
+                      {visibleCols.map(key => {
+                        if (key === 'rank') return <td key={key} className="col-rank" style={{ color: 'var(--dim)', fontSize: 11 }}>{i + 1}</td>;
+                        if (key === 'symbol') return <td key={key} className="col-sym" onClick={() => openChart(p.symbol)}><span dangerouslySetInnerHTML={{ __html: bd.badges }} /> {p.symbol}</td>;
+                        if (key === 'price') return <td key={key} className="col-price">{formatPrice(p.price)}</td>;
+                        if (key === 'action') return <td key={key} className="col-action"><button className="btn-add" onClick={(e) => { e.stopPropagation(); store.toggleWatch(p.symbol); }} style={isWl ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}}>{isWl ? '★' : '+'}</button></td>;
+                        if (key === 'tfVol') return <td key={key} className="col-vol" style={{ fontSize: tableFontSize > 12 ? 11 : tableFontSize - 1 }}>{formatVol(p.v5m || p.v15m || p.v1h || 0)}</td>;
+                        if (key === 'vol24h') return <td key={key} className="col-vol" style={{ fontSize: tableFontSize > 12 ? 11 : tableFontSize - 1 }}>{formatVol(p.vol24h)}</td>;
+                        if (key === 'avgVol') return <td key={key} className="col-avol">{formatVol(p.avgDVol)}</td>;
+                        return <td key={key} className="col-pct"><PctCell val={(p as Record<string, unknown>)[key] as number} active={rankBy === COL_DEFS[key].tf} /></td>;
+                      })}
                     </tr>
                   );
                 })}
@@ -868,7 +874,8 @@ export default function Screener() {
       {/* Customization Panel */}
       <div className={`custom-panel${customPanelOpen ? ' open' : ''}`}>
         <div className="custom-panel-head"><span>⚙ LAYOUT CUSTOMIZER</span><button className="custom-panel-close" onClick={() => store.setCustomPanelOpen(false)}>&#10005;</button></div>
-        <div className="custom-body">
+        <div className="custom-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+          {/* Table Settings */}
           <div className="custom-section">
             <div className="custom-section-title">Table Settings</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -877,9 +884,100 @@ export default function Screener() {
                 <input type="range" min={8} max={18} value={tableFontSize} style={{ width: 120 }}
                   onChange={e => { store.setTableFontSize(parseInt(e.target.value)); document.documentElement.style.setProperty('--table-font', e.target.value + 'px'); }} />
               </div>
-              <button className="custom-btn secondary" style={{ width: '100%' }} onClick={() => store.resetCustomDefaults()}>Reset to Default</button>
             </div>
           </div>
+
+          {/* Column Visibility & Order */}
+          <div className="custom-section">
+            <div className="custom-section-title">Columns <span style={{ fontSize: 10, color: 'var(--dim)', fontWeight: 400 }}>(drag to reorder)</span></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {custom.columnOrder.map((key, idx) => (
+                <div key={key}
+                  draggable
+                  onDragStart={() => setDragColIdx(idx)}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={() => { if (dragColIdx !== null && dragColIdx !== idx) store.moveColumn(dragColIdx, idx); setDragColIdx(null); }}
+                  onDragEnd={() => setDragColIdx(null)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px',
+                    background: dragColIdx === idx ? 'rgba(252,213,53,0.1)' : '#1e2026',
+                    borderRadius: 6, cursor: 'grab', opacity: dragColIdx === idx ? 0.5 : 1,
+                    border: dragColIdx !== null && dragColIdx !== idx ? '1px dashed rgba(252,213,53,0.3)' : '1px solid transparent',
+                    transition: 'all 0.15s ease',
+                  }}>
+                  <span style={{ color: 'var(--dim)', fontSize: 10, cursor: 'grab' }}>&#9776;</span>
+                  <span style={{ flex: 1, fontSize: 12, color: custom.columnVisibility[key] ? 'var(--text)' : 'var(--dim)' }}>
+                    {COL_DEFS[key].label || key}
+                  </span>
+                  <label className="ind-toggle" style={{ margin: 0 }}>
+                    <input type="checkbox" checked={custom.columnVisibility[key]}
+                      onChange={() => store.toggleColumnVisibility(key)} />
+                    <span className="sw" style={{ width: 32, height: 16 }}></span>
+                  </label>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Timeframe Buttons Order */}
+          <div className="custom-section">
+            <div className="custom-section-title">Timeframe Tabs</div>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', padding: '6px 10px', background: '#1e2026', borderRadius: 6 }}>
+              {(['5m', '15m', '1h', '1w', '1mo', '24h'] as Timeframe[]).map(tf => (
+                <span key={tf} style={{
+                  padding: '4px 10px', borderRadius: 4, fontSize: 11, fontWeight: 600,
+                  background: custom.tfBtnOrder.includes(tf) ? 'var(--accent)' : '#2b3139',
+                  color: custom.tfBtnOrder.includes(tf) ? '#000' : 'var(--dim)',
+                  cursor: 'pointer', transition: 'all 0.15s',
+                }} onClick={() => {
+                  const newOrder = custom.tfBtnOrder.includes(tf)
+                    ? custom.tfBtnOrder.filter(t => t !== tf)
+                    : [...custom.tfBtnOrder, tf];
+                  const c = { ...custom, tfBtnOrder: newOrder };
+                  store.saveCustomSettings();
+                  useCryptoStore.setState({ custom: c });
+                }}>
+                  {tf.toUpperCase()}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* GitHub Push - Only visible locally (NEXT_PUBLIC_ENABLE_GIT_PUSH) */}
+          {process.env.NEXT_PUBLIC_ENABLE_GIT_PUSH && (
+          <div className="custom-section">
+            <div className="custom-section-title">GitHub Sync <span style={{ fontSize: 9, color: 'var(--dim)', fontWeight: 400 }}>(local only)</span></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button className="custom-btn secondary" style={{ width: '100%' }} onClick={async () => {
+                try {
+                  const res = await fetch('/api/github/push');
+                  const data = await res.json();
+                  setGitStatus(data);
+                } catch {}
+              }}>
+                {gitStatus ? `${gitStatus.branch} (${gitStatus.changes} changes)` : 'Check Git Status'}
+              </button>
+              <button className="custom-btn github-btn" disabled={gitPushing} style={{ width: '100%', opacity: gitPushing ? 0.6 : 1, border: 'none' }} onClick={async () => {
+                setGitPushing(true); setGitMsg(null);
+                try {
+                  const res = await fetch('/api/github/push', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: `Update ${new Date().toLocaleDateString()} - Squeeze Pro Elite` }),
+                  });
+                  const data = await res.json();
+                  setGitMsg(data.success ? '✓ ' + data.message : '✗ ' + data.message);
+                } catch { setGitMsg('✗ Network error'); }
+                setGitPushing(false);
+              }}>
+                {gitPushing ? 'Pushing...' : '⬆ Push to GitHub'}
+              </button>
+              {gitMsg && <div style={{ fontSize: 11, color: gitMsg.startsWith('✓') ? 'var(--green)' : 'var(--red)', padding: '4px 8px', background: '#1e2026', borderRadius: 4 }}>{gitMsg}</div>}
+            </div>
+          </div>
+          )}
+
+          <button className="custom-btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => store.resetCustomDefaults()}>Reset All to Default</button>
         </div>
       </div>
 

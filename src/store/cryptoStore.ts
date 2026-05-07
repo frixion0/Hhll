@@ -80,6 +80,8 @@ interface CryptoStore {
   loadCustomSettings: () => void;
   saveCustomSettings: () => void;
   resetCustomDefaults: () => void;
+  toggleColumnVisibility: (key: ColumnKey) => void;
+  moveColumn: (fromIndex: number, toIndex: number) => void;
 
   // Chart
   openChart: (sym: string) => void;
@@ -208,14 +210,33 @@ export const useCryptoStore = create<CryptoStore>((set, get) => ({
     saveJSON('sq_custom', get().custom);
   },
 
-  resetCustomDefaults: () => set({
-    custom: {
+  resetCustomDefaults: () => {
+    const defaults = {
       columnOrder: [...DEFAULT_COLUMN_ORDER],
       columnVisibility: { ...DEFAULT_COLUMN_VISIBILITY },
       viewBtnOrder: [...DEFAULT_VIEW_BTN_ORDER],
       tfBtnOrder: [...DEFAULT_TF_BTN_ORDER],
-    },
-  }),
+    };
+    saveJSON('sq_custom', defaults);
+    set({ custom: defaults });
+  },
+
+  toggleColumnVisibility: (key) => {
+    const custom = { ...get().custom };
+    custom.columnVisibility = { ...custom.columnVisibility, [key]: !custom.columnVisibility[key] };
+    saveJSON('sq_custom', custom);
+    set({ custom });
+  },
+
+  moveColumn: (fromIndex, toIndex) => {
+    const custom = { ...get().custom };
+    const order = [...custom.columnOrder];
+    const [moved] = order.splice(fromIndex, 1);
+    order.splice(toIndex, 0, moved);
+    custom.columnOrder = order;
+    saveJSON('sq_custom', custom);
+    set({ custom });
+  },
 
   // === Chart ===
   openChart: (sym) => set({
