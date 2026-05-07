@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { useCryptoStore } from '@/store/cryptoStore';
-import { API_URL, WS_URL, CHART_PR, LINE_STYLES, PRESET_COLORS, DEFAULT_PANEL_ORDER } from '@/lib/constants';
+import { API_URL, WS_URL, CHART_PR, LINE_STYLES, PRESET_COLORS, DEFAULT_PANEL_ORDER, COL_DEFS } from '@/lib/constants';
 import { formatVol, formatPrice, fpa, getCandleCountdown, hexToRgba, formatChartVol, getTimeLabel, getFullTimeLabel, formatMarkdown } from '@/lib/formatters';
 import type { Candle, IndicatorData, ColumnKey, ChartGesture, Timeframe, ChartInterval } from '@/lib/types';
 import { createEmptyIndicatorData } from '@/lib/indicators';
