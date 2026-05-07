@@ -171,15 +171,85 @@ export default function Screener() {
     return () => { cancelled = true; };
   }, []);
 
+  // === Timeframe Scanning ===
+  const scanningRef = useRef(false);
+
+  const runScan = useCallback(async () => {
+    if (scanningRef.current) return;
+    scanningRef.current = true;
+
+    const currentPairs = useCryptoStore.getState().pairs;
+    if (Object.keys(currentPairs).length === 0) { scanningRef.current = false; return; }
+
+    const timeframes = ['5m', '15m', '1h', '1w', '1mo'];
+    const topPairs = Object.values(currentPairs)
+      .sort((a, b) => b.vol24h - a.vol24h)
+      .slice(0, 80)
+      .map(p => p.symbol);
+
+    if (topPairs.length === 0) { scanningRef.current = false; return; }
+    store.setScanStatus(`Scanning ${topPairs.length} pairs...`);
+
+    try {
+      const res = await fetch('/api/binance/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols: topPairs, timeframes }),
+      });
+
+      if (!res.ok) { store.setScanStatus('Scan error'); scanningRef.current = false; return; }
+      const { results } = await res.json();
+      if (!results) { scanningRef.current = false; return; }
+
+      const updatedPairs = { ...useCryptoStore.getState().pairs };
+      for (const r of results) {
+        const key = r.symbol + 'USDT';
+        if (!updatedPairs[key]) continue;
+        const pair = { ...updatedPairs[key] };
+        if (r.timeframe === '5m') { pair['5m'] = r.pct; pair.v5m = r.volume; pair.o5m = r.openPrice; }
+        else if (r.timeframe === '15m') { pair['15m'] = r.pct; pair.v15m = r.volume; pair.o15m = r.openPrice; }
+        else if (r.timeframe === '1h') { pair['1h'] = r.pct; pair.v1h = r.volume; pair.o1h = r.openPrice; }
+        else if (r.timeframe === '1w') { pair['1w'] = r.pct; }
+        else if (r.timeframe === '1mo') { pair['1mo'] = r.pct; }
+        if (r.avgDVol) pair.avgDVol = r.avgDVol;
+        pair._scanned = true;
+        updatedPairs[key] = pair;
+      }
+
+      useCryptoStore.setState({ pairs: updatedPairs });
+      store.setScanStatus('LIVE');
+      scheduleRender();
+
+      const rb = useCryptoStore.getState().rankBy;
+      const best = Object.values(updatedPairs).reduce((top, p) => {
+        const v = (p as Record<string, unknown>)[rb] as number || -999;
+        return v > top.v ? { sym: p.symbol, v } : top;
+      }, { sym: '', v: -999 });
+      if (best.sym) setTopGainer(best.sym);
+    } catch (e) {
+      console.error('Scan error:', e);
+      store.setScanStatus('Scan error - retrying...');
+    }
+    scanningRef.current = false;
+  }, [scheduleRender]);
+
+  // Set up periodic scanning - runs once on mount
+  useEffect(() => {
+    const initialDelay = setTimeout(runScan, 2000);
+    const interval = setInterval(runScan, 60000);
+    return () => { clearTimeout(initialDelay); clearInterval(interval); };
+  }, [runScan]);
+
   // === WebSocket for live updates ===
   useEffect(() => {
     let ws: WebSocket;
+    let wsConnected = false;
     const connect = () => {
       try {
         ws = new WebSocket('wss://fstream.binance.com/ws/!miniTicker@arr');
       } catch { return; }
 
-      ws.onopen = () => store.setWsAlive(true);
+      ws.onopen = () => { wsConnected = true; store.setWsAlive(true); };
       ws.onmessage = (ev) => {
         try {
           const tickers = Array.isArray(JSON.parse(ev.data)) ? JSON.parse(ev.data) : [JSON.parse(ev.data)];
@@ -197,13 +267,53 @@ export default function Screener() {
         } catch {}
       };
       ws.onclose = () => {
+        wsConnected = false;
         store.setWsAlive(false);
         setTimeout(connect, 3000);
       };
       ws.onerror = () => { try { ws.close(); } catch {} };
     };
     connect();
-    return () => { try { ws?.close(); } catch {} };
+
+    // REST polling fallback every 5s if WebSocket hasn't connected in 4s
+    const wsCheckInterval = setInterval(() => {
+      if (!wsConnected) {
+        // Fallback: refresh 24hr data via REST
+        fetch('/api/binance?endpoint=ticker/24hr')
+          .then(res => res.ok ? res.json() : [])
+          .then((data: unknown[]) => {
+            if (!Array.isArray(data)) return;
+            const currentPairs = { ...useCryptoStore.getState().pairs };
+            let tv = 0, gc = 0, tg = '', tgPct = -999;
+            let changed = false;
+            for (const t of data) {
+              const tk = t as Record<string, string>;
+              if (!tk.symbol?.endsWith('USDT') || !currentPairs[tk.symbol]) continue;
+              const price = parseFloat(tk.lastPrice);
+              const vol = parseFloat(tk.quoteVolume);
+              const pct = parseFloat(tk.priceChangePercent);
+              tv += vol;
+              if (pct > 0) gc++;
+              if (pct > tgPct) { tgPct = pct; tg = tk.symbol.replace('USDT', ''); }
+              currentPairs[tk.symbol] = { ...currentPairs[tk.symbol], price, vol24h: vol, '24h': pct };
+              changed = true;
+            }
+            if (changed) {
+              useCryptoStore.setState({ pairs: currentPairs });
+              setTotalVolume(tv);
+              setGainersCount(gc);
+              setTopGainer(tg);
+              scheduleRender();
+            }
+          })
+          .catch(() => {});
+      }
+    }, 5000);
+
+    return () => {
+      try { ws?.close(); } catch {}
+      clearInterval(wsCheckInterval);
+    };
   }, []);
 
   // === Chart klines load ===

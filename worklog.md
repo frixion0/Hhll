@@ -68,3 +68,24 @@ Stage Summary:
 - WebSocket connects to Binance for real-time price updates
 - UI improved with stats cards, skeletons, better branding
 - All lint checks pass
+---
+Task ID: 1
+Agent: Main Agent
+Task: Fix data loading - add timeframe scanning and REST polling fallback
+
+Work Log:
+- Diagnosed issue: timeframe percentages (5m, 15m, 1h, 1w, 1mo) were never populated because scanning logic was missing from TypeScript conversion
+- Created `/api/binance/scan/route.ts` - server-side batch kline scanning endpoint that fetches klines for multiple symbols across all timeframes
+- Added interval mapping for Binance compatibility (1mo → 1M)
+- Added `runScan` callback in Screener.tsx with concurrent scan prevention
+- Set up periodic scanning (every 60s) with 2s initial delay
+- Added REST polling fallback for live prices (every 5s) in case WebSocket is blocked in sandbox
+- Reduced scan batch to 80 symbols for reasonable performance (~12s per scan)
+- Verified all timeframes return correct data (tested with curl)
+
+Stage Summary:
+- Scan API endpoint works correctly and returns percentage changes + volumes for all timeframes
+- Full scan of 80 symbols completes in ~12 seconds
+- REST polling fallback ensures price updates work even without WebSocket
+- The fix enables all data columns to display real values instead of zeros
+
