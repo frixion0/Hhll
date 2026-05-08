@@ -583,77 +583,79 @@ export default function Screener() {
       const hhllSettings = ind.hhll;
       const lineDash = hhllSettings.lineStyle === 1 ? [6, 3] : hhllSettings.lineStyle === 2 ? [2, 2] : [];
 
-      // Collect all S/R levels from the visible range
+      // Collect ALL pivot levels from the visible range
       if (hhllSettings.showSupRes) {
-        // Track all support (from HL) and resistance (from LH) levels visible in range
-        const supLevels: { price: number; startC: number }[] = [];
-        const resLevels: { price: number; startC: number }[] = [];
+        // High levels (from HH and LH) and low levels (from HL and LL)
+        const highLevels: { price: number; startC: number; bullish: boolean }[] = [];
+        const lowLevels: { price: number; startC: number; bullish: boolean }[] = [];
 
         for (let c = 0; c < sl.length; c++) {
           const gi = startIdx + c;
-          if (hhllData.hl[gi] >= 0) supLevels.push({ price: sl[c].l, startC: c });
-          if (hhllData.lh[gi] >= 0) resLevels.push({ price: sl[c].h, startC: c });
+          if (hhllData.hh[gi] >= 0) highLevels.push({ price: sl[c].h, startC: c, bullish: true });
+          if (hhllData.lh[gi] >= 0) highLevels.push({ price: sl[c].h, startC: c, bullish: false });
+          if (hhllData.hl[gi] >= 0) lowLevels.push({ price: sl[c].l, startC: c, bullish: true });
+          if (hhllData.ll[gi] >= 0) lowLevels.push({ price: sl[c].l, startC: c, bullish: false });
         }
 
         const ext = hhllSettings.lineExtension;
 
-        // Draw support lines (blue) - newest extends forever, past ones extend `ext` candles
-        ctx.strokeStyle = hhllSettings.supColor;
+        // Draw high lines - bullish (HH) in support color, bearish (LH) in resistance color
         ctx.lineWidth = hhllSettings.lineWidth;
         ctx.setLineDash(lineDash);
-        for (let i = 0; i < supLevels.length; i++) {
-          const sup = supLevels[i];
-          const sy = pY(sup.price);
-          if (sy <= PT || sy >= PT + priceH) continue;
-          const isLast = i === supLevels.length - 1;
-          const endX = isLast ? chartW : Math.min(sup.startC * cW + cW / 2 + ext * cW, chartW);
+        for (let i = 0; i < highLevels.length; i++) {
+          const lv = highLevels[i];
+          const ly = pY(lv.price);
+          if (ly <= PT || ly >= PT + priceH) continue;
+          const isLast = i === highLevels.length - 1;
+          const endX = isLast ? chartW : Math.min(lv.startC * cW + cW / 2 + ext * cW, chartW);
+          ctx.strokeStyle = lv.bullish ? hhllSettings.supColor : hhllSettings.resColor;
           ctx.beginPath();
-          ctx.moveTo(sup.startC * cW + cW / 2, sy);
-          ctx.lineTo(endX, sy);
+          ctx.moveTo(lv.startC * cW + cW / 2, ly);
+          ctx.lineTo(endX, ly);
           ctx.stroke();
         }
         ctx.setLineDash([]);
 
-        // Draw resistance lines (purple) - newest extends forever, past ones extend `ext` candles
-        ctx.strokeStyle = hhllSettings.resColor;
+        // Draw low lines - bullish (HL) in support color, bearish (LL) in resistance color
         ctx.lineWidth = hhllSettings.lineWidth;
         ctx.setLineDash(lineDash);
-        for (let i = 0; i < resLevels.length; i++) {
-          const res = resLevels[i];
-          const ry = pY(res.price);
-          if (ry <= PT || ry >= PT + priceH) continue;
-          const isLast = i === resLevels.length - 1;
-          const endX = isLast ? chartW : Math.min(res.startC * cW + cW / 2 + ext * cW, chartW);
+        for (let i = 0; i < lowLevels.length; i++) {
+          const lv = lowLevels[i];
+          const ly = pY(lv.price);
+          if (ly <= PT || ly >= PT + priceH) continue;
+          const isLast = i === lowLevels.length - 1;
+          const endX = isLast ? chartW : Math.min(lv.startC * cW + cW / 2 + ext * cW, chartW);
+          ctx.strokeStyle = lv.bullish ? hhllSettings.supColor : hhllSettings.resColor;
           ctx.beginPath();
-          ctx.moveTo(res.startC * cW + cW / 2, ry);
-          ctx.lineTo(endX, ry);
+          ctx.moveTo(lv.startC * cW + cW / 2, ly);
+          ctx.lineTo(endX, ly);
           ctx.stroke();
         }
         ctx.setLineDash([]);
 
-        // Price labels on the right scale for last S/R
-        const lastSup = supLevels.length ? supLevels[supLevels.length - 1] : null;
-        const lastRes = resLevels.length ? resLevels[resLevels.length - 1] : null;
-        if (lastSup) {
-          const sy = pY(lastSup.price);
-          if (sy > PT && sy < PT + priceH) {
-            ctx.fillStyle = hhllSettings.supColor;
-            ctx.fillRect(chartW, sy - 9, PR, 18);
+        // Price labels on the right scale for last high and last low levels
+        const lastHigh = highLevels.length ? highLevels[highLevels.length - 1] : null;
+        const lastLow = lowLevels.length ? lowLevels[lowLevels.length - 1] : null;
+        if (lastHigh) {
+          const ly = pY(lastHigh.price);
+          if (ly > PT && ly < PT + priceH) {
+            ctx.fillStyle = lastHigh.bullish ? hhllSettings.supColor : hhllSettings.resColor;
+            ctx.fillRect(chartW, ly - 9, PR, 18);
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 9px JetBrains Mono';
             ctx.textAlign = 'center';
-            ctx.fillText(fpa(lastSup.price), chartW + PR / 2, sy + 3);
+            ctx.fillText(fpa(lastHigh.price), chartW + PR / 2, ly + 3);
           }
         }
-        if (lastRes) {
-          const ry = pY(lastRes.price);
-          if (ry > PT && ry < PT + priceH) {
-            ctx.fillStyle = hhllSettings.resColor;
-            ctx.fillRect(chartW, ry - 9, PR, 18);
+        if (lastLow) {
+          const ly = pY(lastLow.price);
+          if (ly > PT && ly < PT + priceH) {
+            ctx.fillStyle = lastLow.bullish ? hhllSettings.supColor : hhllSettings.resColor;
+            ctx.fillRect(chartW, ly - 9, PR, 18);
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 9px JetBrains Mono';
             ctx.textAlign = 'center';
-            ctx.fillText(fpa(lastRes.price), chartW + PR / 2, ry + 3);
+            ctx.fillText(fpa(lastLow.price), chartW + PR / 2, ly + 3);
           }
         }
       }
