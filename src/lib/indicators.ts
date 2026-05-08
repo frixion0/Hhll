@@ -287,99 +287,74 @@ export function calcHHLL(candles: Candle[], settings: HHLHSetting): {
     if (isLow) pivots.push({ index: i, price: candles[i].l, type: 'low' });
   }
 
-  // Step 2: Filter to significant zigzag pivots (alternating, keep most extreme)
-  const sigPivots: Pivot[] = [];
+  // Step 2: Build proper alternating zigzag
+  // Pine Script logic: consecutive same-type pivots keep the one that EXTENDS the structure
+  // - Consecutive highs: keep the HIGHER one (new extreme)
+  // - Consecutive lows: keep the LOWER one (new extreme)
+  const zigzag: Pivot[] = [];
   for (const p of pivots) {
-    if (sigPivots.length === 0) {
-      sigPivots.push(p);
+    if (zigzag.length === 0) {
+      zigzag.push(p);
       continue;
     }
-    const last = sigPivots[sigPivots.length - 1];
+    const last = zigzag[zigzag.length - 1];
     if (p.type === last.type) {
+      // Same type — keep whichever extends the zigzag more
       if (p.type === 'high' && p.price > last.price) {
-        sigPivots[sigPivots.length - 1] = p;
+        zigzag[zigzag.length - 1] = p;
       } else if (p.type === 'low' && p.price < last.price) {
-        sigPivots[sigPivots.length - 1] = p;
+        zigzag[zigzag.length - 1] = p;
       }
+      // Otherwise skip (this pivot doesn't extend the structure)
     } else {
-      sigPivots.push(p);
+      zigzag.push(p);
     }
   }
 
-  // Step 3: Remove inside pivots that don't extend the zigzag
-  const filtered: Pivot[] = [];
-  for (let i = 0; i < sigPivots.length; i++) {
-    const p = sigPivots[i];
+  // Step 3: Classify EVERY zigzag pivot as HH/HL/LH/LL
+  // A pivot is classified by comparing its price to the previous pivot of the SAME type.
+  // - High pivot higher than previous high = HH, lower = LH
+  // - Low pivot higher than previous low = HL, lower = LL
+  // First pivot of each type gets no classification (no history to compare)
+  for (let i = 0; i < zigzag.length; i++) {
+    const p = zigzag[i];
 
-    let prevSameType: Pivot | null = null;
-    let prevPrevSameType: Pivot | null = null;
-    for (let j = i - 1; j >= 0; j--) {
-      if (sigPivots[j].type === p.type) {
-        if (!prevSameType) {
-          prevSameType = sigPivots[j];
+    if (p.type === 'high') {
+      // Find previous high price from zigzag
+      let prevHighIdx = -1;
+      for (let j = i - 1; j >= 0; j--) {
+        if (zigzag[j].type === 'high') { prevHighIdx = j; break; }
+      }
+
+      if (prevHighIdx >= 0) {
+        const prevPrice = zigzag[prevHighIdx].price;
+        if (p.price > prevPrice) {
+          hh[p.index] = p.index;
         } else {
-          prevPrevSameType = sigPivots[j];
-          break;
+          lh[p.index] = p.index;
         }
       }
-    }
+      // No classification for the very first high (no history)
+    } else {
+      // Low pivot
+      let prevLowIdx = -1;
+      for (let j = i - 1; j >= 0; j--) {
+        if (zigzag[j].type === 'low') { prevLowIdx = j; break; }
+      }
 
-    if (prevSameType && prevPrevSameType) {
-      if (p.type === 'high') {
-        if (p.price < prevSameType.price && prevSameType.price < prevPrevSameType.price) {
-          continue;
-        }
-      } else {
-        if (p.price > prevSameType.price && prevSameType.price > prevPrevSameType.price) {
-          continue;
+      if (prevLowIdx >= 0) {
+        const prevPrice = zigzag[prevLowIdx].price;
+        if (p.price > prevPrice) {
+          hl[p.index] = p.index;
+        } else {
+          ll[p.index] = p.index;
         }
       }
+      // No classification for the very first low (no history)
     }
-
-    filtered.push(p);
   }
 
-  // Step 4: Classify each pivot as HH, HL, LH, or LL
-  for (let i = 0; i < filtered.length; i++) {
-    const a = filtered[i];
-
-    const prev: Pivot[] = [];
-    for (let j = i - 1; j >= 0 && prev.length < 4; j--) {
-      prev.push(filtered[j]);
-    }
-
-    if (prev.length < 2) continue;
-
-    const b = prev[0];
-    const c = prev.length > 1 ? prev[1] : null;
-    const d = prev.length > 2 ? prev[2] : null;
-    const e = prev.length > 3 ? prev[3] : null;
-
-    if (!c) continue;
-
-    // HH: ascending high sequence
-    const isHH = a.type === 'high' && a.price > b.price && a.price > c.price && b.price > c.price && d && b.price > d.price;
-
-    // LL: descending low sequence
-    const isLL = a.type === 'low' && a.price < b.price && a.price < c.price && b.price < c.price && d && b.price < d.price;
-
-    // HL: ascending low pattern
-    const cond1_hl = e && a.price >= c.price && b.price > c.price && b.price > d!.price && d!.price > c.price && d!.price > e.price;
-    const cond2_hl = d && a.price < b.price && a.price > c.price && b.price < d.price;
-    const isHL = a.type === 'low' && (cond1_hl || cond2_hl);
-
-    // LH: descending high pattern
-    const cond1_lh = e && a.price <= c.price && b.price < c.price && b.price < d!.price && d!.price < c.price && d!.price < e.price;
-    const cond2_lh = d && a.price > b.price && a.price < c.price && b.price > d.price;
-    const isLH = a.type === 'high' && (cond1_lh || cond2_lh);
-
-    if (isHH) hh[a.index] = a.index;
-    if (isLL) ll[a.index] = a.index;
-    if (isHL) hl[a.index] = a.index;
-    if (isLH) lh[a.index] = a.index;
-  }
-
-  // Step 5: Track support and resistance
+  // Step 4: Track support and resistance from HL/LH signals
   let curSup: number | null = null;
   let curRes: number | null = null;
   let curTrend = 0;
