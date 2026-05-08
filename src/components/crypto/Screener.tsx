@@ -607,13 +607,11 @@ export default function Screener() {
           if (sy <= PT || sy >= PT + priceH) continue;
           const isLast = i === supLevels.length - 1;
           const endX = isLast ? chartW : Math.min(sup.startC * cW + cW / 2 + ext * cW, chartW);
-          ctx.globalAlpha = isLast ? 0.7 : 0.3;
           ctx.beginPath();
           ctx.moveTo(sup.startC * cW + cW / 2, sy);
           ctx.lineTo(endX, sy);
           ctx.stroke();
         }
-        ctx.globalAlpha = 1;
         ctx.setLineDash([]);
 
         // Draw resistance lines (purple) - newest extends forever, past ones extend `ext` candles
@@ -626,13 +624,11 @@ export default function Screener() {
           if (ry <= PT || ry >= PT + priceH) continue;
           const isLast = i === resLevels.length - 1;
           const endX = isLast ? chartW : Math.min(res.startC * cW + cW / 2 + ext * cW, chartW);
-          ctx.globalAlpha = isLast ? 0.7 : 0.3;
           ctx.beginPath();
           ctx.moveTo(res.startC * cW + cW / 2, ry);
           ctx.lineTo(endX, ry);
           ctx.stroke();
         }
-        ctx.globalAlpha = 1;
         ctx.setLineDash([]);
 
         // Price labels on the right scale for last S/R
