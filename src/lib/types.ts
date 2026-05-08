@@ -147,6 +147,7 @@ export interface HHLHSetting {
   lineStyle: number;
   lineWidth: number;
   showLabels: boolean;
+  lineExtension: number;
 }
 
 export interface IndicatorSettings {

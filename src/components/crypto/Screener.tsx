@@ -595,36 +595,42 @@ export default function Screener() {
           if (hhllData.lh[gi] >= 0) resLevels.push({ price: sl[c].h, startC: c });
         }
 
-        // Draw support lines (blue)
+        const ext = hhllSettings.lineExtension;
+
+        // Draw support lines (blue) - newest extends forever, past ones extend `ext` candles
         ctx.strokeStyle = hhllSettings.supColor;
         ctx.lineWidth = hhllSettings.lineWidth;
         ctx.setLineDash(lineDash);
-        for (const sup of supLevels) {
+        for (let i = 0; i < supLevels.length; i++) {
+          const sup = supLevels[i];
           const sy = pY(sup.price);
-          if (sy > PT && sy < PT + priceH) {
-            ctx.globalAlpha = 0.5;
-            ctx.beginPath();
-            ctx.moveTo(sup.startC * cW + cW / 2, sy);
-            ctx.lineTo(chartW, sy);
-            ctx.stroke();
-          }
+          if (sy <= PT || sy >= PT + priceH) continue;
+          const isLast = i === supLevels.length - 1;
+          const endX = isLast ? chartW : Math.min(sup.startC * cW + cW / 2 + ext * cW, chartW);
+          ctx.globalAlpha = isLast ? 0.7 : 0.3;
+          ctx.beginPath();
+          ctx.moveTo(sup.startC * cW + cW / 2, sy);
+          ctx.lineTo(endX, sy);
+          ctx.stroke();
         }
         ctx.globalAlpha = 1;
         ctx.setLineDash([]);
 
-        // Draw resistance lines (purple)
+        // Draw resistance lines (purple) - newest extends forever, past ones extend `ext` candles
         ctx.strokeStyle = hhllSettings.resColor;
         ctx.lineWidth = hhllSettings.lineWidth;
         ctx.setLineDash(lineDash);
-        for (const res of resLevels) {
+        for (let i = 0; i < resLevels.length; i++) {
+          const res = resLevels[i];
           const ry = pY(res.price);
-          if (ry > PT && ry < PT + priceH) {
-            ctx.globalAlpha = 0.5;
-            ctx.beginPath();
-            ctx.moveTo(res.startC * cW + cW / 2, ry);
-            ctx.lineTo(chartW, ry);
-            ctx.stroke();
-          }
+          if (ry <= PT || ry >= PT + priceH) continue;
+          const isLast = i === resLevels.length - 1;
+          const endX = isLast ? chartW : Math.min(res.startC * cW + cW / 2 + ext * cW, chartW);
+          ctx.globalAlpha = isLast ? 0.7 : 0.3;
+          ctx.beginPath();
+          ctx.moveTo(res.startC * cW + cW / 2, ry);
+          ctx.lineTo(endX, ry);
+          ctx.stroke();
         }
         ctx.globalAlpha = 1;
         ctx.setLineDash([]);
@@ -1237,8 +1243,9 @@ export default function Screener() {
                 </div>
                 <div className="ind-row">
                   <label className="ind-toggle"><input type="checkbox" checked={chartIndicators.hhll.enabled} onChange={() => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, enabled: !chartIndicators.hhll.enabled } })} /><span className="sw"></span>HHLL Structure</label>
-                  <span className="ind-label-sm">LB</span><input type="number" className="ind-period" value={chartIndicators.hhll.leftBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, leftBars: Math.max(1, parseInt(ev.target.value) || 5) } })} />
-                  <span className="ind-label-sm">RB</span><input type="number" className="ind-period" value={chartIndicators.hhll.rightBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, rightBars: Math.max(1, parseInt(ev.target.value) || 5) } })} />
+                  <span className="ind-label-sm">LB</span><input type="number" className="ind-period" value={chartIndicators.hhll.leftBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, leftBars: Math.max(1, parseInt(ev.target.value) || 1) } })} />
+                  <span className="ind-label-sm">RB</span><input type="number" className="ind-period" value={chartIndicators.hhll.rightBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, rightBars: Math.max(1, parseInt(ev.target.value) || 1) } })} />
+                  <span className="ind-label-sm">EXT</span><input type="number" className="ind-period" value={chartIndicators.hhll.lineExtension} min={1} max={100} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, lineExtension: Math.max(1, parseInt(ev.target.value) || 5) } })} />
                 </div>
                 <div className="ind-row">
                   <label className="ind-toggle"><input type="checkbox" checked={chartIndicators.volSwingHighs.enabled} onChange={() => store.setChartIndicators({ ...chartIndicators, volSwingHighs: { ...chartIndicators.volSwingHighs, enabled: !chartIndicators.volSwingHighs.enabled } })} /><span className="sw"></span>Vol Swings</label>
