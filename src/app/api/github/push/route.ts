@@ -3,11 +3,9 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
-
 const cwd = '/home/z/my-project';
 
 async function ensureGitConfig() {
-  // Ensure git user is configured for commits
   try {
     const { stdout: name } = await execAsync('git config user.name', { cwd });
     if (!name.trim()) throw new Error();
@@ -25,8 +23,13 @@ async function ensureGitConfig() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { message } = body;
+    const { token, repoName, visibility, message } = body;
 
+    if (!token || !repoName) {
+      return NextResponse.json({ success: false, message: 'Token and repo name are required' }, { status: 400 });
+    }
+
+    const vis = visibility || 'public';
     const commitMsg = message || `Auto-push from Squeeze Pro Elite - ${new Date().toISOString()}`;
 
     // Ensure git is initialized
@@ -38,7 +41,58 @@ export async function POST(request: NextRequest) {
 
     await ensureGitConfig();
 
-    // Stage all changes
+    // Create repo on GitHub
+    const ghRes = await fetch('https://api.github.com/user/repos', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: repoName,
+        description: 'Squeeze Pro Elite - Crypto Screener',
+        private: vis === 'private',
+        auto_init: false,
+      }),
+    });
+
+    if (!ghRes.ok) {
+      const errData = await ghRes.json().catch(() => ({}));
+      if (ghRes.status === 422 && errData.errors?.[0]?.message?.includes('already exists')) {
+        // Repo already exists — just push
+      } else if (ghRes.status === 401) {
+        return NextResponse.json({ success: false, message: 'Invalid or expired token. Check GitHub → Settings → Developer settings → Personal access tokens' });
+      } else if (ghRes.status === 403) {
+        return NextResponse.json({ success: false, message: 'Token does not have repo creation permission. Use a token with "repo" scope.' });
+      } else {
+        return NextResponse.json({ success: false, message: `GitHub error: ${errData.message || ghRes.status}` });
+      }
+    }
+
+    // Get username
+    let username = '';
+    const userRes = await fetch('https://api.github.com/user', {
+      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github.v3+json' },
+    });
+    if (userRes.ok) {
+      const userData = await userRes.json();
+      username = userData.login || '';
+    }
+    if (!username) {
+      // Fallback: extract from git config or use token
+      username = 'user';
+    }
+
+    // Set remote with token auth
+    const remoteUrl = `https://x-access-token:${token}@github.com/${username}/${repoName}.git`;
+    try {
+      await execAsync(`git remote set-url origin ${remoteUrl}`, { cwd });
+    } catch {
+      await execAsync(`git remote add origin ${remoteUrl}`, { cwd });
+    }
+
+    // Stage all
     await execAsync('git add -A', { cwd });
 
     // Commit
@@ -47,43 +101,31 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       const err = e as { stderr?: string };
       if (err.stderr?.includes('nothing to commit')) {
-        return NextResponse.json({ success: true, message: 'Already up to date' });
+        return NextResponse.json({ success: true, message: 'No new changes to push (already up to date)' });
       }
       throw e;
-    }
-
-    // Try push — if no remote, just return committed success
-    let hasRemote = false;
-    try {
-      const { stdout } = await execAsync('git remote get-url origin', { cwd });
-      if (stdout.trim()) hasRemote = true;
-    } catch {}
-
-    if (!hasRemote) {
-      return NextResponse.json({
-        success: true,
-        message: 'Committed locally (no remote set)',
-      });
     }
 
     // Push
     try {
-      await execAsync('git push origin main', { cwd, timeout: 30000 });
-      return NextResponse.json({ success: true, message: 'Pushed to GitHub!' });
+      await execAsync('git push -u origin main', { cwd, timeout: 60000 });
+      return NextResponse.json({
+        success: true,
+        message: `Pushed to github.com/${username}/${repoName}`,
+      });
     } catch (e) {
       const err = e as { stderr?: string };
-      const errMsg = err.stderr || err.message || 'Unknown error';
-      if (errMsg.includes('Authentication failed') || errMsg.includes('403') || errMsg.includes('permission')) {
-        return NextResponse.json({ success: false, message: 'Auth failed — configure GitHub credentials' });
+      const msg = err.stderr || (e as Error).message || 'Unknown error';
+      if (msg.includes('403') || msg.includes('Authentication failed')) {
+        return NextResponse.json({ success: false, message: 'Push auth failed — token may lack "repo" scope' });
       }
-      throw e;
+      return NextResponse.json({ success: false, message: `Push failed: ${msg.slice(0, 120)}` });
     }
   } catch (error) {
     console.error('Git push error:', error);
-    const err = error as { stderr?: string; message?: string };
     return NextResponse.json({
       success: false,
-      message: `Push failed: ${(err.stderr || err.message || 'Unknown error').slice(0, 80)}`,
+      message: `Error: ${((error as Error).message || 'Unknown').slice(0, 120)}`,
     }, { status: 500 });
   }
 }

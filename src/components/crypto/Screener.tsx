@@ -148,6 +148,12 @@ export default function Screener() {
   const [dragColIdx, setDragColIdx] = useState<number | null>(null);
   const [gitPushing, setGitPushing] = useState(false);
   const [gitMsg, setGitMsg] = useState<string | null>(null);
+  const [gitModalOpen, setGitModalOpen] = useState(false);
+  const [gitToken, setGitToken] = useState('');
+  const [gitRepoName, setGitRepoName] = useState('');
+  const [gitVisibility, setGitVisibility] = useState<'public' | 'private'>('public');
+  const [gitCreating, setGitCreating] = useState(false);
+  const [gitResult, setGitResult] = useState<string | null>(null);
 
   // Color picker state
   const [cpTarget, setCpTarget] = useState<string | null>(null);
@@ -443,14 +449,15 @@ export default function Screener() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (indPanelOpen) store.setIndPanelOpen(false);
+        if (gitModalOpen) setGitModalOpen(false);
+        else if (indPanelOpen) store.setIndPanelOpen(false);
         else if (aiPanelOpen) store.setAiPanelOpen(false);
         else if (chartOpen) store.closeChart();
       }
     };
     document.addEventListener('keydown', h);
     return () => document.removeEventListener('keydown', h);
-  }, [indPanelOpen, aiPanelOpen, chartOpen]);
+  }, [gitModalOpen, indPanelOpen, aiPanelOpen, chartOpen]);
 
   // === Chart drawing ===
   const drawChart = useCallback(() => {
@@ -909,23 +916,10 @@ export default function Screener() {
         {/* Git Push Button */}
         <button
           className="git-push-btn"
-          disabled={gitPushing}
-          onClick={async () => {
-            setGitPushing(true); setGitMsg(null);
-            try {
-              const res = await fetch('/api/github/push', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: `Update ${new Date().toLocaleDateString()} - Squeeze Pro Elite` }),
-              });
-              const data = await res.json();
-              setGitMsg(data.success ? '✓ ' + data.message : '✗ ' + data.message);
-            } catch { setGitMsg('✗ Network error'); }
-            setGitPushing(false);
-          }}
+          onClick={() => { setGitModalOpen(true); setGitResult(null); }}
           title="Push source code to GitHub"
         >
-          <span>{gitPushing ? '⏳ Pushing...' : '⬆ Push Code'}</span>
+          <span>⬆ Push Code</span>
           {gitMsg && <span className={`git-push-msg${gitMsg.startsWith('✓') ? ' ok' : ' err'}`}>{gitMsg}</span>}
         </button>
       </div>
@@ -1240,6 +1234,86 @@ export default function Screener() {
           </div>
         </div>
       </div>
+
+      {/* Git Push Settings Modal */}
+      {gitModalOpen && (
+        <div className="git-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setGitModalOpen(false); }}>
+          <div className="git-modal">
+            <div className="git-modal-head">
+              <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)' }}>⬆ Push to GitHub</span>
+              <button className="git-modal-close" onClick={() => setGitModalOpen(false)}>&#10005;</button>
+            </div>
+            <div className="git-modal-body">
+              <div className="git-field">
+                <label>GitHub Personal Access Token</label>
+                <input
+                  type="password"
+                  placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                  value={gitToken}
+                  onChange={e => setGitToken(e.target.value)}
+                  autoComplete="off"
+                />
+                <span className="git-hint">Generate at: GitHub → Settings → Developer settings → Personal access tokens</span>
+              </div>
+              <div className="git-field">
+                <label>Repository Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. squeeze-pro-elite"
+                  value={gitRepoName}
+                  onChange={e => setGitRepoName(e.target.value.replace(/[^a-zA-Z0-9._-]/g, ''))}
+                />
+              </div>
+              <div className="git-field">
+                <label>Visibility</label>
+                <div className="git-vis-toggle">
+                  <button className={`git-vis-btn${gitVisibility === 'public' ? ' active' : ''}`} onClick={() => setGitVisibility('public')}>Public</button>
+                  <button className={`git-vis-btn${gitVisibility === 'private' ? ' active' : ''}`} onClick={() => setGitVisibility('private')}>Private</button>
+                </div>
+              </div>
+              {gitResult && (
+                <div className={`git-result${gitResult.startsWith('✓') ? ' ok' : ' err'}`}>
+                  {gitResult}
+                </div>
+              )}
+              <button
+                className="git-create-btn"
+                disabled={gitCreating || !gitToken.trim() || !gitRepoName.trim()}
+                onClick={async () => {
+                  setGitCreating(true);
+                  setGitResult(null);
+                  try {
+                    const res = await fetch('/api/github/push', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        token: gitToken.trim(),
+                        repoName: gitRepoName.trim(),
+                        visibility: gitVisibility,
+                        message: `Update ${new Date().toLocaleDateString()} - Squeeze Pro Elite`,
+                      }),
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                      setGitResult('✓ ' + data.message);
+                      setGitMsg('✓ Pushed!');
+                    } else {
+                      setGitResult('✗ ' + data.message);
+                      setGitMsg('✗ Failed');
+                    }
+                  } catch {
+                    setGitResult('✗ Network error');
+                    setGitMsg('✗ Error');
+                  }
+                  setGitCreating(false);
+                }}
+              >
+                {gitCreating ? '⏳ Creating & Pushing...' : '🚀 Create Repo & Push'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

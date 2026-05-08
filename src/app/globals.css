@@ -1596,19 +1596,14 @@ td.active-col {
   white-space: nowrap;
 }
 
-.git-push-btn:hover:not(:disabled) {
+.git-push-btn:hover {
   background: linear-gradient(135deg, #2ea043, #3fb950);
   box-shadow: 0 2px 12px rgba(46, 160, 67, 0.35);
   transform: translateY(-1px);
 }
 
-.git-push-btn:active:not(:disabled) {
+.git-push-btn:active {
   transform: translateY(0);
-}
-
-.git-push-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .git-push-msg {
@@ -1622,12 +1617,189 @@ td.active-col {
   text-overflow: ellipsis;
 }
 
-.git-push-msg.ok {
-  color: #b6fcb6;
+.git-push-msg.ok { color: #b6fcb6; }
+.git-push-msg.err { color: #fca5a5; }
+
+/* ── Git Settings Modal ── */
+.git-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fadeIn 0.15s ease;
 }
 
-.git-push-msg.err {
-  color: #fca5a5;
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.git-modal {
+  background: #1e2026;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  width: 420px;
+  max-width: 94vw;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+  animation: slideUp 0.2s ease;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.git-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.git-modal-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: #2b3139;
+  color: var(--dim);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+
+.git-modal-close:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+.git-modal-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.git-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.git-field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.git-field input {
+  padding: 10px 12px;
+  background: #0b0e11;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: 'JetBrains Mono', monospace;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.git-field input:focus {
+  border-color: #238636;
+}
+
+.git-field input::placeholder {
+  color: #474d57;
+}
+
+.git-hint {
+  font-size: 10px;
+  color: #474d57;
+  line-height: 1.4;
+}
+
+.git-vis-toggle {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.git-vis-btn {
+  flex: 1;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.git-vis-btn:first-child {
+  border-right: 1px solid var(--border);
+}
+
+.git-vis-btn.active {
+  background: #238636;
+  color: #fff;
+}
+
+.git-result {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.git-result.ok {
+  background: rgba(14,203,129,0.1);
+  border: 1px solid rgba(14,203,129,0.3);
+  color: #0ecb81;
+}
+
+.git-result.err {
+  background: rgba(246,70,93,0.1);
+  border: 1px solid rgba(246,70,93,0.3);
+  color: #f6465d;
+}
+
+.git-create-btn {
+  width: 100%;
+  padding: 12px;
+  background: linear-gradient(135deg, #238636, #2ea043);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.git-create-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2ea043, #3fb950);
+  box-shadow: 0 4px 16px rgba(46, 160, 67, 0.4);
+}
+
+.git-create-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* ── Responsive ── */
