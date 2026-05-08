@@ -581,116 +581,151 @@ export default function Screener() {
     if (ind.hhll.enabled && indData.hhll) {
       const hhllData = indData.hhll;
       const hhllSettings = ind.hhll;
+      const lineDash = hhllSettings.lineStyle === 1 ? [6, 3] : hhllSettings.lineStyle === 2 ? [2, 2] : [];
 
-      // Draw support/resistance lines first (behind candles)
+      // Collect all S/R levels from the visible range
       if (hhllSettings.showSupRes) {
-        const lineDash = hhllSettings.lineStyle === 1 ? [6, 3] : hhllSettings.lineStyle === 2 ? [2, 2] : [];
+        // Track all support (from HL) and resistance (from LH) levels visible in range
+        const supLevels: { price: number; startC: number }[] = [];
+        const resLevels: { price: number; startC: number }[] = [];
 
-        // Find the last support and resistance levels
-        let lastSup: number | null = null;
-        let lastRes: number | null = null;
-        let supStartIdx = -1;
-        let resStartIdx = -1;
-
-        for (let c = sl.length - 1; c >= 0; c--) {
+        for (let c = 0; c < sl.length; c++) {
           const gi = startIdx + c;
-          if (hhllData.hl[gi] >= 0 && lastSup === null) { lastSup = sl[c].l; supStartIdx = c; }
-          if (hhllData.lh[gi] >= 0 && lastRes === null) { lastRes = sl[c].h; resStartIdx = c; }
-          if (lastSup !== null && lastRes !== null) break;
+          if (hhllData.hl[gi] >= 0) supLevels.push({ price: sl[c].l, startC: c });
+          if (hhllData.lh[gi] >= 0) resLevels.push({ price: sl[c].h, startC: c });
         }
 
-        // Support line
-        if (lastSup !== null && supStartIdx >= 0) {
-          const sy = pY(lastSup);
+        // Draw support lines (blue)
+        ctx.strokeStyle = hhllSettings.supColor;
+        ctx.lineWidth = hhllSettings.lineWidth;
+        ctx.setLineDash(lineDash);
+        for (const sup of supLevels) {
+          const sy = pY(sup.price);
           if (sy > PT && sy < PT + priceH) {
-            ctx.strokeStyle = hhllSettings.supColor;
-            ctx.lineWidth = hhllSettings.lineWidth;
-            ctx.setLineDash(lineDash);
+            ctx.globalAlpha = 0.5;
             ctx.beginPath();
-            ctx.moveTo(supStartIdx * cW + cW / 2, sy);
+            ctx.moveTo(sup.startC * cW + cW / 2, sy);
             ctx.lineTo(chartW, sy);
             ctx.stroke();
-            ctx.setLineDash([]);
-
-            ctx.fillStyle = hhllSettings.supColor;
-            ctx.font = 'bold 9px JetBrains Mono';
-            ctx.textAlign = 'left';
-            ctx.fillText('SUP ' + fpa(lastSup), supStartIdx * cW + cW / 2 + 4, sy - 4);
           }
         }
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
 
-        // Resistance line
-        if (lastRes !== null && resStartIdx >= 0) {
-          const ry = pY(lastRes);
+        // Draw resistance lines (purple)
+        ctx.strokeStyle = hhllSettings.resColor;
+        ctx.lineWidth = hhllSettings.lineWidth;
+        ctx.setLineDash(lineDash);
+        for (const res of resLevels) {
+          const ry = pY(res.price);
           if (ry > PT && ry < PT + priceH) {
-            ctx.strokeStyle = hhllSettings.resColor;
-            ctx.lineWidth = hhllSettings.lineWidth;
-            ctx.setLineDash(lineDash);
+            ctx.globalAlpha = 0.5;
             ctx.beginPath();
-            ctx.moveTo(resStartIdx * cW + cW / 2, ry);
+            ctx.moveTo(res.startC * cW + cW / 2, ry);
             ctx.lineTo(chartW, ry);
             ctx.stroke();
-            ctx.setLineDash([]);
+          }
+        }
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
 
-            ctx.fillStyle = hhllSettings.resColor;
+        // Price labels on the right scale for last S/R
+        const lastSup = supLevels.length ? supLevels[supLevels.length - 1] : null;
+        const lastRes = resLevels.length ? resLevels[resLevels.length - 1] : null;
+        if (lastSup) {
+          const sy = pY(lastSup.price);
+          if (sy > PT && sy < PT + priceH) {
+            ctx.fillStyle = hhllSettings.supColor;
+            ctx.fillRect(chartW, sy - 9, PR, 18);
+            ctx.fillStyle = '#fff';
             ctx.font = 'bold 9px JetBrains Mono';
-            ctx.textAlign = 'left';
-            ctx.fillText('RES ' + fpa(lastRes), resStartIdx * cW + cW / 2 + 4, ry - 4);
+            ctx.textAlign = 'center';
+            ctx.fillText(fpa(lastSup.price), chartW + PR / 2, sy + 3);
+          }
+        }
+        if (lastRes) {
+          const ry = pY(lastRes.price);
+          if (ry > PT && ry < PT + priceH) {
+            ctx.fillStyle = hhllSettings.resColor;
+            ctx.fillRect(chartW, ry - 9, PR, 18);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 9px JetBrains Mono';
+            ctx.textAlign = 'center';
+            ctx.fillText(fpa(lastRes.price), chartW + PR / 2, ry + 3);
           }
         }
       }
 
-      // Draw HH/HL/LH/LL labels
+      // Draw HH/HL/LH/LL labels - TradingView shape.labelup/labeldown style
       if (hhllSettings.showLabels) {
-        const labelFont = 'bold 8px JetBrains Mono';
-        const labelPad = 3;
+        const labelFont = 'bold 9px JetBrains Mono';
+        const padX = 5, padY = 3;
+        const arrowH = 5; // arrow pointer height
 
         for (let c = 0; c < sl.length; c++) {
           const gi = startIdx + c;
           const cx = c * cW + cW / 2;
 
+          // Draw a label with an arrow pointing down (above bar) or up (below bar)
+          const drawArrowLabel = (text: string, baseY: number, pointDown: boolean, bgColor: string, textColor: string) => {
+            ctx.font = labelFont;
+            const tw = ctx.measureText(text).width;
+            const boxW = tw + padX * 2;
+            const boxH = 14;
+            const totalH = boxH + arrowH;
+
+            if (pointDown) {
+              // Label above, arrow pointing down
+              const top = baseY - totalH;
+              // Box
+              ctx.fillStyle = bgColor;
+              ctx.beginPath();
+              ctx.roundRect(cx - boxW / 2, top, boxW, boxH, 2);
+              ctx.fill();
+              // Arrow pointing down
+              ctx.beginPath();
+              ctx.moveTo(cx - 4, top + boxH);
+              ctx.lineTo(cx + 4, top + boxH);
+              ctx.lineTo(cx, top + boxH + arrowH);
+              ctx.closePath();
+              ctx.fill();
+              // Text
+              ctx.fillStyle = textColor;
+              ctx.textAlign = 'center';
+              ctx.fillText(text, cx, top + boxH - 3);
+            } else {
+              // Label below, arrow pointing up
+              const top = baseY;
+              // Arrow pointing up
+              ctx.fillStyle = bgColor;
+              ctx.beginPath();
+              ctx.moveTo(cx - 4, top + arrowH);
+              ctx.lineTo(cx + 4, top + arrowH);
+              ctx.lineTo(cx, top);
+              ctx.closePath();
+              ctx.fill();
+              // Box
+              ctx.beginPath();
+              ctx.roundRect(cx - boxW / 2, top + arrowH, boxW, boxH, 2);
+              ctx.fill();
+              // Text
+              ctx.fillStyle = textColor;
+              ctx.textAlign = 'center';
+              ctx.fillText(text, cx, top + arrowH + boxH - 3);
+            }
+          };
+
           if (hhllData.hh[gi] >= 0) {
-            const y = pY(sl[c].h) - 12;
-            ctx.fillStyle = '#0ecb81';
-            ctx.font = labelFont;
-            const tw = ctx.measureText('HH').width;
-            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
-            ctx.fillStyle = '#000';
-            ctx.textAlign = 'center';
-            ctx.fillText('HH', cx, y + 3);
+            drawArrowLabel('HH', pY(sl[c].h) - 2, true, '#0ecb81', '#000');
           }
-
           if (hhllData.hl[gi] >= 0) {
-            const y = pY(sl[c].l) + 14;
-            ctx.fillStyle = '#0ecb81';
-            ctx.font = labelFont;
-            const tw = ctx.measureText('HL').width;
-            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
-            ctx.fillStyle = '#000';
-            ctx.textAlign = 'center';
-            ctx.fillText('HL', cx, y + 3);
+            drawArrowLabel('HL', pY(sl[c].l) + 2, false, '#0ecb81', '#000');
           }
-
           if (hhllData.ll[gi] >= 0) {
-            const y = pY(sl[c].l) + 14;
-            ctx.fillStyle = '#f6465d';
-            ctx.font = labelFont;
-            const tw = ctx.measureText('LL').width;
-            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
-            ctx.fillStyle = '#fff';
-            ctx.textAlign = 'center';
-            ctx.fillText('LL', cx, y + 3);
+            drawArrowLabel('LL', pY(sl[c].l) + 2, false, '#f6465d', '#fff');
           }
-
           if (hhllData.lh[gi] >= 0) {
-            const y = pY(sl[c].h) - 12;
-            ctx.fillStyle = '#f6465d';
-            ctx.font = labelFont;
-            const tw = ctx.measureText('LH').width;
-            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
-            ctx.fillStyle = '#fff';
-            ctx.textAlign = 'center';
-            ctx.fillText('LH', cx, y + 3);
+            drawArrowLabel('LH', pY(sl[c].h) - 2, true, '#f6465d', '#fff');
           }
         }
       }

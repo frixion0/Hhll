@@ -256,7 +256,7 @@ export function calcHHLL(candles: Candle[], settings: HHLHSetting): {
   const resistance: (number | null)[] = new Array(n).fill(null);
   const trend: number[] = new Array(n).fill(0);
 
-  if (n < lb + rb + 5) return { hh, hl, lh, ll, support, resistance, trend };
+  if (n < lb + rb + 3) return { hh, hl, lh, ll, support, resistance, trend };
 
   // Step 1: Find all pivot highs and lows
   interface Pivot { index: number; price: number; type: 'high' | 'low' }

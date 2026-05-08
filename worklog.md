@@ -63,3 +63,29 @@ Stage Summary:
 - Full HHLL market structure indicator implemented based on Pine Script source
 - ESLint passes with zero errors
 - All 10 sub-tasks completed: types, constants, indicator calculation, empty data, recalc, chart rendering, labels, settings toggle, badge updates
+
+---
+Task ID: 3
+Agent: Main Agent
+Task: Update HHLL visual style to match user's screenshot and lower minimum LB/RB to 1
+
+Work Log:
+- Analyzed user's uploaded screenshot using VLM - identified TradingView-style arrow labels (shape.labelup/labeldown), support/resistance lines
+- Lowered calcHHLL minimum data requirement from `lb + rb + 5` to `lb + rb + 3` to support LB=1, RB=1
+- Updated default HHLL colors: support=#3d7eff (blue), resistance=#e040fb (purple), lineStyle=2 (dotted), lineWidth=2
+- Rewrote HHLL chart rendering:
+  - All support lines (from HL pivots) drawn with semi-transparency extending right
+  - All resistance lines (from LH pivots) drawn with semi-transparency extending right
+  - Price labels for last S/R on right scale bar (colored boxes with price text)
+  - HH/HL/LH/LL labels now use TradingView arrow style (shape.labelup/labeldown):
+    - Rounded rectangle box + triangular arrow pointer
+    - HH: green box above bar, arrow points down, black text
+    - HL: green box below bar, arrow points up, black text
+    - LL: red box below bar, arrow points up, white text
+    - LH: red box above bar, arrow points down, white text
+
+Stage Summary:
+- HHLL minimum LB/RB lowered to 1 (was blocked by data threshold)
+- Labels now match TradingView arrow style from user's screenshot
+- Support/resistance lines drawn for all visible pivots with price scale labels
+- ESLint passes clean
