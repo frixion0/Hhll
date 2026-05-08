@@ -99,8 +99,9 @@ export async function POST(request: NextRequest) {
     try {
       await execAsync(`git commit -m "${commitMsg.replace(/"/g, '\\"')}"`, { cwd });
     } catch (e) {
-      const err = e as { stderr?: string };
-      if (err.stderr?.includes('nothing to commit')) {
+      const err = e as { stderr?: string; stdout?: string };
+      const output = (err.stderr || '') + (err.stdout || '');
+      if (output.includes('nothing to commit')) {
         return NextResponse.json({ success: true, message: 'No new changes to push (already up to date)' });
       }
       throw e;
@@ -149,3 +150,4 @@ export async function GET() {
     return NextResponse.json({ branch: 'unknown', remote: 'none', changes: 0 });
   }
 }
+
