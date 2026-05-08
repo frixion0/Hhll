@@ -33,3 +33,33 @@ Stage Summary:
 - Compilation successful (✓ Compiled)
 - Data loading confirmed working via Binance API proxy
 - GitHub push button is local-only (controlled by .env.local, gitignored by Next.js)
+
+---
+Task ID: 2
+Agent: Main Agent
+Task: Implement HHLL (Higher High Lower Low) market structure indicator
+
+Work Log:
+- Added `HHLHSetting` interface to `src/lib/types.ts` with fields: enabled, leftBars, rightBars, showSupRes, supColor, resColor, lineStyle, lineWidth, showLabels
+- Added `hhll` field to `IndicatorSettings` interface in types.ts
+- Added `hhll` field to `IndicatorData` interface in types.ts with: hh, hl, lh, ll, support, resistance, trend arrays
+- Added default HHLL settings to `DEF_IND` in `src/lib/constants.ts` (disabled by default, LB=5, RB=5, green sup, red res)
+- Implemented `calcHHLL()` function in `src/lib/indicators.ts` with 5-step algorithm:
+  1. Find all pivot highs and lows using configurable left/right bars
+  2. Filter to significant zigzag pivots (alternating, keep most extreme)
+  3. Remove inside pivots that don't extend the zigzag structure
+  4. Classify pivots as HH/HL/LH/LL based on Pine Script logic
+  5. Track support/resistance from HL/LH signals with trend detection
+- Added `hhll` empty data to `createEmptyIndicatorData()` in indicators.ts
+- Added `calcHHLL` import and call in `recalcInd()` in Screener.tsx
+- Added HHLL chart rendering in `drawChart()` function:
+  - Support/resistance horizontal lines with configurable dash style, color, and width
+  - SUP/RES price labels on lines
+  - HH/HL/LH/LL colored badge labels (green for bullish, red for bearish)
+- Added HHLL toggle in Detection section of settings panel with LB/RB inputs
+- Updated `buildBadges()` to include `.d1-badge` (1D squeeze) and `.sq-badge` (D50 squeeze)
+
+Stage Summary:
+- Full HHLL market structure indicator implemented based on Pine Script source
+- ESLint passes with zero errors
+- All 10 sub-tasks completed: types, constants, indicator calculation, empty data, recalc, chart rendering, labels, settings toggle, badge updates

@@ -137,6 +137,18 @@ export interface SwingHLSetting {
   lineWidth: number;
 }
 
+export interface HHLHSetting {
+  enabled: boolean;
+  leftBars: number;
+  rightBars: number;
+  showSupRes: boolean;
+  supColor: string;
+  resColor: string;
+  lineStyle: number;
+  lineWidth: number;
+  showLabels: boolean;
+}
+
 export interface IndicatorSettings {
   ema: [EmaSetting, EmaSetting, EmaSetting];
   donchian: DonchianSetting;
@@ -150,6 +162,7 @@ export interface IndicatorSettings {
   whale: WhaleSetting;
   volSwingHighs: VolSwingHighsSetting;
   swingHL: SwingHLSetting;
+  hhll: HHLHSetting;
 }
 
 // === Indicator Calculated Data ===
@@ -186,6 +199,15 @@ export interface IndicatorData {
   swingHL: {
     high: { index: number; price: number } | null;
     low: { index: number; price: number } | null;
+  };
+  hhll: {
+    hh: number[];
+    hl: number[];
+    lh: number[];
+    ll: number[];
+    support: (number | null)[];
+    resistance: (number | null)[];
+    trend: number[];
   };
 }
 

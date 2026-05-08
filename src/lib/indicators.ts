@@ -1,4 +1,4 @@
-import type { WhaleSetting, Candle } from './types';
+import type { WhaleSetting, HHLHSetting, Candle } from './types';
 
 // === EMA ===
 export function calcEMA(data: number[], period: number): number[] {
@@ -235,6 +235,174 @@ export function calcSwingHL(
 }
 
 // === Recalculate All Indicators ===
+export function calcHHLL(candles: Candle[], settings: HHLHSetting): {
+  hh: number[];
+  hl: number[];
+  lh: number[];
+  ll: number[];
+  support: (number | null)[];
+  resistance: (number | null)[];
+  trend: number[];
+} {
+  const n = candles.length;
+  const lb = settings.leftBars;
+  const rb = settings.rightBars;
+
+  const hh: number[] = new Array(n).fill(-1);
+  const hl: number[] = new Array(n).fill(-1);
+  const lh: number[] = new Array(n).fill(-1);
+  const ll: number[] = new Array(n).fill(-1);
+  const support: (number | null)[] = new Array(n).fill(null);
+  const resistance: (number | null)[] = new Array(n).fill(null);
+  const trend: number[] = new Array(n).fill(0);
+
+  if (n < lb + rb + 5) return { hh, hl, lh, ll, support, resistance, trend };
+
+  // Step 1: Find all pivot highs and lows
+  interface Pivot { index: number; price: number; type: 'high' | 'low' }
+  const pivots: Pivot[] = [];
+
+  for (let i = lb; i < n - rb; i++) {
+    let isHigh = true;
+    for (let j = 1; j <= lb; j++) {
+      if (candles[i].h <= candles[i - j].h) { isHigh = false; break; }
+    }
+    if (isHigh) {
+      for (let j = 1; j <= rb; j++) {
+        if (candles[i].h <= candles[i + j].h) { isHigh = false; break; }
+      }
+    }
+
+    let isLow = true;
+    for (let j = 1; j <= lb; j++) {
+      if (candles[i].l >= candles[i - j].l) { isLow = false; break; }
+    }
+    if (isLow) {
+      for (let j = 1; j <= rb; j++) {
+        if (candles[i].l >= candles[i + j].l) { isLow = false; break; }
+      }
+    }
+
+    if (isHigh) pivots.push({ index: i, price: candles[i].h, type: 'high' });
+    if (isLow) pivots.push({ index: i, price: candles[i].l, type: 'low' });
+  }
+
+  // Step 2: Filter to significant zigzag pivots (alternating, keep most extreme)
+  const sigPivots: Pivot[] = [];
+  for (const p of pivots) {
+    if (sigPivots.length === 0) {
+      sigPivots.push(p);
+      continue;
+    }
+    const last = sigPivots[sigPivots.length - 1];
+    if (p.type === last.type) {
+      if (p.type === 'high' && p.price > last.price) {
+        sigPivots[sigPivots.length - 1] = p;
+      } else if (p.type === 'low' && p.price < last.price) {
+        sigPivots[sigPivots.length - 1] = p;
+      }
+    } else {
+      sigPivots.push(p);
+    }
+  }
+
+  // Step 3: Remove inside pivots that don't extend the zigzag
+  const filtered: Pivot[] = [];
+  for (let i = 0; i < sigPivots.length; i++) {
+    const p = sigPivots[i];
+
+    let prevSameType: Pivot | null = null;
+    let prevPrevSameType: Pivot | null = null;
+    for (let j = i - 1; j >= 0; j--) {
+      if (sigPivots[j].type === p.type) {
+        if (!prevSameType) {
+          prevSameType = sigPivots[j];
+        } else {
+          prevPrevSameType = sigPivots[j];
+          break;
+        }
+      }
+    }
+
+    if (prevSameType && prevPrevSameType) {
+      if (p.type === 'high') {
+        if (p.price < prevSameType.price && prevSameType.price < prevPrevSameType.price) {
+          continue;
+        }
+      } else {
+        if (p.price > prevSameType.price && prevSameType.price > prevPrevSameType.price) {
+          continue;
+        }
+      }
+    }
+
+    filtered.push(p);
+  }
+
+  // Step 4: Classify each pivot as HH, HL, LH, or LL
+  for (let i = 0; i < filtered.length; i++) {
+    const a = filtered[i];
+
+    const prev: Pivot[] = [];
+    for (let j = i - 1; j >= 0 && prev.length < 4; j--) {
+      prev.push(filtered[j]);
+    }
+
+    if (prev.length < 2) continue;
+
+    const b = prev[0];
+    const c = prev.length > 1 ? prev[1] : null;
+    const d = prev.length > 2 ? prev[2] : null;
+    const e = prev.length > 3 ? prev[3] : null;
+
+    if (!c) continue;
+
+    // HH: ascending high sequence
+    const isHH = a.type === 'high' && a.price > b.price && a.price > c.price && b.price > c.price && d && b.price > d.price;
+
+    // LL: descending low sequence
+    const isLL = a.type === 'low' && a.price < b.price && a.price < c.price && b.price < c.price && d && b.price < d.price;
+
+    // HL: ascending low pattern
+    const cond1_hl = e && a.price >= c.price && b.price > c.price && b.price > d!.price && d!.price > c.price && d!.price > e.price;
+    const cond2_hl = d && a.price < b.price && a.price > c.price && b.price < d.price;
+    const isHL = a.type === 'low' && (cond1_hl || cond2_hl);
+
+    // LH: descending high pattern
+    const cond1_lh = e && a.price <= c.price && b.price < c.price && b.price < d!.price && d!.price < c.price && d!.price < e.price;
+    const cond2_lh = d && a.price > b.price && a.price < c.price && b.price > d.price;
+    const isLH = a.type === 'high' && (cond1_lh || cond2_lh);
+
+    if (isHH) hh[a.index] = a.index;
+    if (isLL) ll[a.index] = a.index;
+    if (isHL) hl[a.index] = a.index;
+    if (isLH) lh[a.index] = a.index;
+  }
+
+  // Step 5: Track support and resistance
+  let curSup: number | null = null;
+  let curRes: number | null = null;
+  let curTrend = 0;
+
+  for (let i = 0; i < n; i++) {
+    if (lh[i] >= 0) {
+      curRes = candles[i].h;
+    }
+    if (hl[i] >= 0) {
+      curSup = candles[i].l;
+    }
+
+    if (curRes !== null && candles[i].c > curRes) curTrend = 1;
+    else if (curSup !== null && candles[i].c < curSup) curTrend = -1;
+
+    support[i] = curSup;
+    resistance[i] = curRes;
+    trend[i] = curTrend;
+  }
+
+  return { hh, hl, lh, ll, support, resistance, trend };
+}
+
 export function createEmptyIndicatorData() {
   return {
     ema: [[], [], []] as number[][],
@@ -256,5 +424,6 @@ export function createEmptyIndicatorData() {
     whaleSell: [] as boolean[],
     volSwingHighs: { h1: null, h2: null, h3: null, b1: null, b2: null, b3: null, v1: -1, v2: -1, v3: -1 },
     swingHL: { high: null, low: null },
+    hhll: { hh: [], hl: [], lh: [], ll: [], support: [], resistance: [], trend: [] },
   };
 }

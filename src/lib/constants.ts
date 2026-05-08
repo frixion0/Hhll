@@ -35,6 +35,7 @@ export const DEF_IND: IndicatorSettings = {
   whale: { enabled: true, volLength: 20, volMultiplier: 2.5, bodyMultiplier: 1.5, atrLength: 14, useATR: true, buyColor: '#0ecb81', sellColor: '#f6465d', bgColor: true },
   volSwingHighs: { enabled: false, leftBars: 2, rightBars: 2, top1Color: '#00ff00', top2Color: '#ff8c00', top3Color: '#f6465d', width: 3 },
   swingHL: { enabled: false, leftBars: 2, rightBars: 2, highColor: '#00ff00', lowColor: '#0000ff', lineWidth: 3 },
+  hhll: { enabled: false, leftBars: 5, rightBars: 5, showSupRes: true, supColor: '#0ecb81', resColor: '#f6465d', lineStyle: 2, lineWidth: 3, showLabels: true },
 };
 
 // === Default Customization ===

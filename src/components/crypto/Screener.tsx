@@ -8,7 +8,7 @@ import type { Candle, IndicatorData, ColumnKey, ChartGesture, Timeframe, ChartIn
 import { createEmptyIndicatorData } from '@/lib/indicators';
 import {
   calcEMA, calcSMA, calcRSI, calcDonchian, calcBollinger, calcMACD,
-  calcWhale, calcVolSwingHighs, calcSwingHL,
+  calcWhale, calcVolSwingHighs, calcSwingHL, calcHHLL,
 } from '@/lib/indicators';
 
 // === Colored number helper ===
@@ -69,6 +69,7 @@ function recalcInd(candles: Candle[], ind: IndicatorSettings): IndicatorData {
   if (ind.whale.enabled) { const wh = calcWhale(cl, op, hi, lo, vl, ind.whale); d.whaleBuy = wh.buy; d.whaleSell = wh.sell; }
   if (ind.volSwingHighs.enabled) d.volSwingHighs = calcVolSwingHighs(candles, ind.volSwingHighs.leftBars, ind.volSwingHighs.rightBars);
   if (ind.swingHL.enabled) d.swingHL = calcSwingHL(candles, ind.swingHL.leftBars, ind.swingHL.rightBars);
+  if (ind.hhll.enabled) { d.hhll = calcHHLL(candles, ind.hhll); }
   return d;
 }
 
@@ -576,6 +577,125 @@ export default function Screener() {
       if (sh.low) { const xS = (sh.low.index - startIdx) * cW + cW / 2; const yL = pY(sh.low.price); if (yL > PT && yL < PT + priceH) { ctx.strokeStyle = s.lowColor; ctx.lineWidth = s.lineWidth || 3; ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(xS, yL); ctx.lineTo(chartW, yL); ctx.stroke(); } }
     }
 
+    // HHLL Market Structure
+    if (ind.hhll.enabled && indData.hhll) {
+      const hhllData = indData.hhll;
+      const hhllSettings = ind.hhll;
+
+      // Draw support/resistance lines first (behind candles)
+      if (hhllSettings.showSupRes) {
+        const lineDash = hhllSettings.lineStyle === 1 ? [6, 3] : hhllSettings.lineStyle === 2 ? [2, 2] : [];
+
+        // Find the last support and resistance levels
+        let lastSup: number | null = null;
+        let lastRes: number | null = null;
+        let supStartIdx = -1;
+        let resStartIdx = -1;
+
+        for (let c = sl.length - 1; c >= 0; c--) {
+          const gi = startIdx + c;
+          if (hhllData.hl[gi] >= 0 && lastSup === null) { lastSup = sl[c].l; supStartIdx = c; }
+          if (hhllData.lh[gi] >= 0 && lastRes === null) { lastRes = sl[c].h; resStartIdx = c; }
+          if (lastSup !== null && lastRes !== null) break;
+        }
+
+        // Support line
+        if (lastSup !== null && supStartIdx >= 0) {
+          const sy = pY(lastSup);
+          if (sy > PT && sy < PT + priceH) {
+            ctx.strokeStyle = hhllSettings.supColor;
+            ctx.lineWidth = hhllSettings.lineWidth;
+            ctx.setLineDash(lineDash);
+            ctx.beginPath();
+            ctx.moveTo(supStartIdx * cW + cW / 2, sy);
+            ctx.lineTo(chartW, sy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = hhllSettings.supColor;
+            ctx.font = 'bold 9px JetBrains Mono';
+            ctx.textAlign = 'left';
+            ctx.fillText('SUP ' + fpa(lastSup), supStartIdx * cW + cW / 2 + 4, sy - 4);
+          }
+        }
+
+        // Resistance line
+        if (lastRes !== null && resStartIdx >= 0) {
+          const ry = pY(lastRes);
+          if (ry > PT && ry < PT + priceH) {
+            ctx.strokeStyle = hhllSettings.resColor;
+            ctx.lineWidth = hhllSettings.lineWidth;
+            ctx.setLineDash(lineDash);
+            ctx.beginPath();
+            ctx.moveTo(resStartIdx * cW + cW / 2, ry);
+            ctx.lineTo(chartW, ry);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = hhllSettings.resColor;
+            ctx.font = 'bold 9px JetBrains Mono';
+            ctx.textAlign = 'left';
+            ctx.fillText('RES ' + fpa(lastRes), resStartIdx * cW + cW / 2 + 4, ry - 4);
+          }
+        }
+      }
+
+      // Draw HH/HL/LH/LL labels
+      if (hhllSettings.showLabels) {
+        const labelFont = 'bold 8px JetBrains Mono';
+        const labelPad = 3;
+
+        for (let c = 0; c < sl.length; c++) {
+          const gi = startIdx + c;
+          const cx = c * cW + cW / 2;
+
+          if (hhllData.hh[gi] >= 0) {
+            const y = pY(sl[c].h) - 12;
+            ctx.fillStyle = '#0ecb81';
+            ctx.font = labelFont;
+            const tw = ctx.measureText('HH').width;
+            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
+            ctx.fillStyle = '#000';
+            ctx.textAlign = 'center';
+            ctx.fillText('HH', cx, y + 3);
+          }
+
+          if (hhllData.hl[gi] >= 0) {
+            const y = pY(sl[c].l) + 14;
+            ctx.fillStyle = '#0ecb81';
+            ctx.font = labelFont;
+            const tw = ctx.measureText('HL').width;
+            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
+            ctx.fillStyle = '#000';
+            ctx.textAlign = 'center';
+            ctx.fillText('HL', cx, y + 3);
+          }
+
+          if (hhllData.ll[gi] >= 0) {
+            const y = pY(sl[c].l) + 14;
+            ctx.fillStyle = '#f6465d';
+            ctx.font = labelFont;
+            const tw = ctx.measureText('LL').width;
+            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.fillText('LL', cx, y + 3);
+          }
+
+          if (hhllData.lh[gi] >= 0) {
+            const y = pY(sl[c].h) - 12;
+            ctx.fillStyle = '#f6465d';
+            ctx.font = labelFont;
+            const tw = ctx.measureText('LH').width;
+            ctx.fillRect(cx - tw / 2 - labelPad, y - 6, tw + labelPad * 2, 12);
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.fillText('LH', cx, y + 3);
+          }
+        }
+      }
+    }
+
     // Last price line
     const lastGI = candles.length - 1;
     if (lastGI >= startIdx && lastGI <= startIdx + sl.length - 1) {
@@ -718,6 +838,8 @@ export default function Screener() {
     let badges = '', golden = false;
     for (const tf of tfs) { if (leaders[tf] === p.symbol) { badges += `<span class="badge top-badge">${tf}</span>`; golden = true; } }
     if (p.sqz['5m']) badges += '<span class="badge bo-badge">5M</span> ';
+    if (p.sqz['1d']) badges += '<span class="badge d1-badge">1D</span> ';
+    if (p.sqz['d50']) badges += '<span class="badge sq-badge">D50</span> ';
     return { badges, golden };
   }, [leaders]);
 
@@ -1077,6 +1199,11 @@ export default function Screener() {
                 </div>
                 <div className="ind-row">
                   <label className="ind-toggle"><input type="checkbox" checked={chartIndicators.swingHL.enabled} onChange={() => store.setChartIndicators({ ...chartIndicators, swingHL: { ...chartIndicators.swingHL, enabled: !chartIndicators.swingHL.enabled } })} /><span className="sw"></span>Swing HL</label>
+                </div>
+                <div className="ind-row">
+                  <label className="ind-toggle"><input type="checkbox" checked={chartIndicators.hhll.enabled} onChange={() => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, enabled: !chartIndicators.hhll.enabled } })} /><span className="sw"></span>HHLL Structure</label>
+                  <span className="ind-label-sm">LB</span><input type="number" className="ind-period" value={chartIndicators.hhll.leftBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, leftBars: Math.max(1, parseInt(ev.target.value) || 5) } })} />
+                  <span className="ind-label-sm">RB</span><input type="number" className="ind-period" value={chartIndicators.hhll.rightBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, rightBars: Math.max(1, parseInt(ev.target.value) || 5) } })} />
                 </div>
                 <div className="ind-row">
                   <label className="ind-toggle"><input type="checkbox" checked={chartIndicators.volSwingHighs.enabled} onChange={() => store.setChartIndicators({ ...chartIndicators, volSwingHighs: { ...chartIndicators.volSwingHighs, enabled: !chartIndicators.volSwingHighs.enabled } })} /><span className="sw"></span>Vol Swings</label>
