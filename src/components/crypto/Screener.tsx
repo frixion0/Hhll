@@ -19,15 +19,6 @@ function PctCell({ val, active }: { val: number | undefined; active: boolean }) 
   return <span style={{ color: active ? 'var(--accent)' : undefined }}>{sign}{v.toFixed(2)}%</span>;
 }
 
-// === Color brightness check for contrast ===
-function isLightColor(hex: string): boolean {
-  const c = hex.replace('#', '');
-  const r = parseInt(c.substring(0, 2), 16);
-  const g = parseInt(c.substring(2, 4), 16);
-  const b = parseInt(c.substring(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 160;
-}
-
 // === Stats Card ===
 function StatCard({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
   return (
@@ -718,83 +709,6 @@ export default function Screener() {
         }
       }
 
-      // Draw HH/HL/LH/LL labels - TradingView shape.labelup/labeldown style
-      if (hhllSettings.showLabels) {
-        const labelFont = 'bold 9px JetBrains Mono';
-        const padX = 5, padY = 3;
-        const arrowH = 5; // arrow pointer height
-
-        for (let c = 0; c < sl.length; c++) {
-          const gi = startIdx + c;
-          const cx = c * cW + cW / 2;
-
-          // Draw a label with an arrow pointing down (above bar) or up (below bar)
-          const drawArrowLabel = (text: string, baseY: number, pointDown: boolean, bgColor: string, textColor: string) => {
-            ctx.font = labelFont;
-            const tw = ctx.measureText(text).width;
-            const boxW = tw + padX * 2;
-            const boxH = 14;
-            const totalH = boxH + arrowH;
-
-            if (pointDown) {
-              // Label above, arrow pointing down
-              const top = baseY - totalH;
-              // Box
-              ctx.fillStyle = bgColor;
-              ctx.beginPath();
-              ctx.roundRect(cx - boxW / 2, top, boxW, boxH, 2);
-              ctx.fill();
-              // Arrow pointing down
-              ctx.beginPath();
-              ctx.moveTo(cx - 4, top + boxH);
-              ctx.lineTo(cx + 4, top + boxH);
-              ctx.lineTo(cx, top + boxH + arrowH);
-              ctx.closePath();
-              ctx.fill();
-              // Text
-              ctx.fillStyle = textColor;
-              ctx.textAlign = 'center';
-              ctx.fillText(text, cx, top + boxH - 3);
-            } else {
-              // Label below, arrow pointing up
-              const top = baseY;
-              // Arrow pointing up
-              ctx.fillStyle = bgColor;
-              ctx.beginPath();
-              ctx.moveTo(cx - 4, top + arrowH);
-              ctx.lineTo(cx + 4, top + arrowH);
-              ctx.lineTo(cx, top);
-              ctx.closePath();
-              ctx.fill();
-              // Box
-              ctx.beginPath();
-              ctx.roundRect(cx - boxW / 2, top + arrowH, boxW, boxH, 2);
-              ctx.fill();
-              // Text
-              ctx.fillStyle = textColor;
-              ctx.textAlign = 'center';
-              ctx.fillText(text, cx, top + arrowH + boxH - 3);
-            }
-          };
-
-          if (hhllData.hh[gi] >= 0) {
-            const col = hhllSettings.hhColor || '#0ecb81';
-            drawArrowLabel('HH', pY(sl[c].h) - 2, true, col, isLightColor(col) ? '#000' : '#fff');
-          }
-          if (hhllData.hl[gi] >= 0) {
-            const col = hhllSettings.hlColor || '#3d7eff';
-            drawArrowLabel('HL', pY(sl[c].l) + 2, false, col, isLightColor(col) ? '#000' : '#fff');
-          }
-          if (hhllData.ll[gi] >= 0) {
-            const col = hhllSettings.llColor || '#e040fb';
-            drawArrowLabel('LL', pY(sl[c].l) + 2, false, col, isLightColor(col) ? '#000' : '#fff');
-          }
-          if (hhllData.lh[gi] >= 0) {
-            const col = hhllSettings.lhColor || '#f6465d';
-            drawArrowLabel('LH', pY(sl[c].h) - 2, true, col, isLightColor(col) ? '#000' : '#fff');
-          }
-        }
-      }
     }
 
     // Last price line
@@ -1166,10 +1080,9 @@ export default function Screener() {
             </div>
           </div>
 
-          {/* GitHub Push - Only visible locally (NEXT_PUBLIC_ENABLE_GIT_PUSH) */}
-          {process.env.NEXT_PUBLIC_ENABLE_GIT_PUSH && (
+          {/* GitHub Push */}
           <div className="custom-section">
-            <div className="custom-section-title">GitHub Sync <span style={{ fontSize: 9, color: 'var(--dim)', fontWeight: 400 }}>(local only)</span></div>
+            <div className="custom-section-title">GitHub Sync</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button className="custom-btn secondary" style={{ width: '100%' }} onClick={async () => {
                 try {
@@ -1198,7 +1111,6 @@ export default function Screener() {
               {gitMsg && <div style={{ fontSize: 11, color: gitMsg.startsWith('✓') ? 'var(--green)' : 'var(--red)', padding: '4px 8px', background: '#1e2026', borderRadius: 4 }}>{gitMsg}</div>}
             </div>
           </div>
-          )}
 
           <button className="custom-btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => store.resetCustomDefaults()}>Reset All to Default</button>
         </div>
