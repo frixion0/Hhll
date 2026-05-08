@@ -146,7 +146,6 @@ export default function Screener() {
   const [tick, setTick] = useState(0);
   const aiFetchingRef = useRef(false);
   const [dragColIdx, setDragColIdx] = useState<number | null>(null);
-  const [gitStatus, setGitStatus] = useState<{ branch: string; changes: number } | null>(null);
   const [gitPushing, setGitPushing] = useState(false);
   const [gitMsg, setGitMsg] = useState<string | null>(null);
 
@@ -902,11 +901,33 @@ export default function Screener() {
       </div>
 
       {/* Stats Row */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 10, flexWrap: 'wrap', alignItems: 'stretch' }}>
         <StatCard label="Total Volume" value={formatVol(totalVolume)} sub="24h USDT Futures" />
         <StatCard label="Gainers" value={`${gainersCount}/${allPairs.length}`} color="var(--green)" />
         <StatCard label="Top Gainer" value={topGainer} color="var(--accent)" />
         <StatCard label="BTC.D" value="~52.1%" sub="Dominance" />
+        {/* Git Push Button */}
+        <button
+          className="git-push-btn"
+          disabled={gitPushing}
+          onClick={async () => {
+            setGitPushing(true); setGitMsg(null);
+            try {
+              const res = await fetch('/api/github/push', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: `Update ${new Date().toLocaleDateString()} - Squeeze Pro Elite` }),
+              });
+              const data = await res.json();
+              setGitMsg(data.success ? '✓ ' + data.message : '✗ ' + data.message);
+            } catch { setGitMsg('✗ Network error'); }
+            setGitPushing(false);
+          }}
+          title="Push source code to GitHub"
+        >
+          <span>{gitPushing ? '⏳ Pushing...' : '⬆ Push Code'}</span>
+          {gitMsg && <span className={`git-push-msg${gitMsg.startsWith('✓') ? ' ok' : ' err'}`}>{gitMsg}</span>}
+        </button>
       </div>
 
       {/* Tabs */}
@@ -1077,38 +1098,6 @@ export default function Screener() {
                   {tf.toUpperCase()}
                 </span>
               ))}
-            </div>
-          </div>
-
-          {/* GitHub Push */}
-          <div className="custom-section">
-            <div className="custom-section-title">GitHub Sync</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <button className="custom-btn secondary" style={{ width: '100%' }} onClick={async () => {
-                try {
-                  const res = await fetch('/api/github/push');
-                  const data = await res.json();
-                  setGitStatus(data);
-                } catch {}
-              }}>
-                {gitStatus ? `${gitStatus.branch} (${gitStatus.changes} changes)` : 'Check Git Status'}
-              </button>
-              <button className="custom-btn github-btn" disabled={gitPushing} style={{ width: '100%', opacity: gitPushing ? 0.6 : 1, border: 'none' }} onClick={async () => {
-                setGitPushing(true); setGitMsg(null);
-                try {
-                  const res = await fetch('/api/github/push', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: `Update ${new Date().toLocaleDateString()} - Squeeze Pro Elite` }),
-                  });
-                  const data = await res.json();
-                  setGitMsg(data.success ? '✓ ' + data.message : '✗ ' + data.message);
-                } catch { setGitMsg('✗ Network error'); }
-                setGitPushing(false);
-              }}>
-                {gitPushing ? 'Pushing...' : '⬆ Push to GitHub'}
-              </button>
-              {gitMsg && <div style={{ fontSize: 11, color: gitMsg.startsWith('✓') ? 'var(--green)' : 'var(--red)', padding: '4px 8px', background: '#1e2026', borderRadius: 4 }}>{gitMsg}</div>}
             </div>
           </div>
 
