@@ -148,6 +148,10 @@ export interface HHLHSetting {
   lineWidth: number;
   showLabels: boolean;
   lineExtension: number;
+  hhColor: string;
+  hlColor: string;
+  lhColor: string;
+  llColor: string;
 }
 
 export interface IndicatorSettings {

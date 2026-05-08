@@ -89,3 +89,33 @@ Stage Summary:
 - Labels now match TradingView arrow style from user's screenshot
 - Support/resistance lines drawn for all visible pivots with price scale labels
 - ESLint passes clean
+
+---
+Task ID: 4
+Agent: Main Agent
+Task: Add per-label color settings for HHLL indicator with color picker UI
+
+Work Log:
+- Added 4 color fields to `HHLHSetting` interface in types.ts: `hhColor`, `hlColor`, `lhColor`, `llColor`
+- Added default colors in constants.ts:
+  - HH: #0ecb81 (green), HL: #3d7eff (blue), LH: #f6465d (red), LL: #e040fb (purple)
+- Updated store migration in cryptoStore.ts to detect missing color fields and force defaults
+- Created reusable `ColorPicker` component in Screener.tsx:
+  - Shows preset color swatches in a fixed popup
+  - Click-outside-to-close behavior
+  - Viewport-aware positioning
+- Added `isLightColor()` helper for automatic text contrast (black text on light bg, white on dark)
+- Added color picker state (`cpTarget`, `cpPos`) and callbacks (`openColorPicker`, `pickColor`)
+- Updated HHLL settings panel with 4 interactive color swatches (HH, HL, LH, LL) with labels
+- Updated S/R line rendering to use per-type colors instead of generic supColor/resColor
+- Updated label rendering to use per-type colors with auto-contrast text
+- Updated price scale labels to use per-type colors
+- Imported `PRESET_COLORS` from constants for the color picker palette
+
+Stage Summary:
+- Each HHLL label type (HH, HL, LH, LL) now has its own customizable color
+- Color picker popup with 12 preset colors available for each label type
+- Lines, labels, and price scale labels all use the per-type colors
+- Text contrast auto-adjusts based on background brightness
+- Store migration ensures existing cached settings get the new color defaults
+- ESLint passes clean

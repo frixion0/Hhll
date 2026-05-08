@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { useCryptoStore } from '@/store/cryptoStore';
-import { CHART_PR, LINE_STYLES, COL_DEFS } from '@/lib/constants';
+import { CHART_PR, LINE_STYLES, COL_DEFS, PRESET_COLORS } from '@/lib/constants';
 import { formatVol, formatPrice, fpa, getCandleCountdown, hexToRgba, formatChartVol, getTimeLabel, getFullTimeLabel, formatMarkdown } from '@/lib/formatters';
 import type { Candle, IndicatorData, ColumnKey, ChartGesture, Timeframe, ChartInterval, CryptoPair } from '@/lib/types';
 import { createEmptyIndicatorData } from '@/lib/indicators';
@@ -17,6 +17,15 @@ function PctCell({ val, active }: { val: number | undefined; active: boolean }) 
   const color = v >= 0 ? 'color:var(--green)' : 'color:var(--red)';
   const sign = v >= 0 ? '+' : '';
   return <span style={{ color: active ? 'var(--accent)' : undefined }}>{sign}{v.toFixed(2)}%</span>;
+}
+
+// === Color brightness check for contrast ===
+function isLightColor(hex: string): boolean {
+  const c = hex.replace('#', '');
+  const r = parseInt(c.substring(0, 2), 16);
+  const g = parseInt(c.substring(2, 4), 16);
+  const b = parseInt(c.substring(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160;
 }
 
 // === Stats Card ===
@@ -50,6 +59,38 @@ function TableSkeleton({ rows = 8 }: { rows?: number }) {
         </tr>
       ))}
     </>
+  );
+}
+
+// === Color Picker Component ===
+function ColorPicker({
+  colors,
+  target,
+  pos,
+  onPick,
+  onClose,
+}: {
+  colors: string[];
+  target: string;
+  pos: { x: number; y: number };
+  onPick: (target: string, color: string) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [onClose]);
+
+  return (
+    <div ref={ref} className="cp-popup show" style={{ left: Math.min(pos.x, window.innerWidth - 130), top: Math.min(pos.y, window.innerHeight - 200) }}>
+      {colors.map(c => (
+        <div key={c} className="cpick" style={{ background: c }} onClick={() => onPick(target, c)} />
+      ))}
+    </div>
   );
 }
 
@@ -117,6 +158,24 @@ export default function Screener() {
   const [gitStatus, setGitStatus] = useState<{ branch: string; changes: number } | null>(null);
   const [gitPushing, setGitPushing] = useState(false);
   const [gitMsg, setGitMsg] = useState<string | null>(null);
+
+  // Color picker state
+  const [cpTarget, setCpTarget] = useState<string | null>(null);
+  const [cpPos, setCpPos] = useState({ x: 0, y: 0 });
+
+  const openColorPicker = useCallback((target: string, e: React.MouseEvent) => {
+    setCpTarget(target);
+    setCpPos({ x: e.clientX + 10, y: e.clientY - 10 });
+  }, []);
+
+  const pickColor = useCallback((target: string, color: string) => {
+    const key = target as keyof typeof chartIndicators.hhll;
+    store.setChartIndicators({
+      ...chartIndicators,
+      hhll: { ...chartIndicators.hhll, [key]: color },
+    });
+    setCpTarget(null);
+  }, [chartIndicators, store]);
 
   const scheduleRender = useCallback(() => setTick(n => n + 1), []);
 
@@ -585,21 +644,20 @@ export default function Screener() {
 
       // Collect ALL pivot levels from the visible range
       if (hhllSettings.showSupRes) {
-        // High levels (from HH and LH) and low levels (from HL and LL)
-        const highLevels: { price: number; startC: number; bullish: boolean }[] = [];
-        const lowLevels: { price: number; startC: number; bullish: boolean }[] = [];
+        const highLevels: { price: number; startC: number; color: string }[] = [];
+        const lowLevels: { price: number; startC: number; color: string }[] = [];
 
         for (let c = 0; c < sl.length; c++) {
           const gi = startIdx + c;
-          if (hhllData.hh[gi] >= 0) highLevels.push({ price: sl[c].h, startC: c, bullish: true });
-          if (hhllData.lh[gi] >= 0) highLevels.push({ price: sl[c].h, startC: c, bullish: false });
-          if (hhllData.hl[gi] >= 0) lowLevels.push({ price: sl[c].l, startC: c, bullish: true });
-          if (hhllData.ll[gi] >= 0) lowLevels.push({ price: sl[c].l, startC: c, bullish: false });
+          if (hhllData.hh[gi] >= 0) highLevels.push({ price: sl[c].h, startC: c, color: hhllSettings.hhColor || '#0ecb81' });
+          if (hhllData.lh[gi] >= 0) highLevels.push({ price: sl[c].h, startC: c, color: hhllSettings.lhColor || '#f6465d' });
+          if (hhllData.hl[gi] >= 0) lowLevels.push({ price: sl[c].l, startC: c, color: hhllSettings.hlColor || '#3d7eff' });
+          if (hhllData.ll[gi] >= 0) lowLevels.push({ price: sl[c].l, startC: c, color: hhllSettings.llColor || '#e040fb' });
         }
 
         const ext = hhllSettings.lineExtension;
 
-        // Draw high lines - bullish (HH) in support color, bearish (LH) in resistance color
+        // Draw high lines
         ctx.lineWidth = hhllSettings.lineWidth;
         ctx.setLineDash(lineDash);
         for (let i = 0; i < highLevels.length; i++) {
@@ -608,7 +666,7 @@ export default function Screener() {
           if (ly <= PT || ly >= PT + priceH) continue;
           const isLast = i === highLevels.length - 1;
           const endX = isLast ? chartW : Math.min(lv.startC * cW + cW / 2 + ext * cW, chartW);
-          ctx.strokeStyle = lv.bullish ? hhllSettings.supColor : hhllSettings.resColor;
+          ctx.strokeStyle = lv.color;
           ctx.beginPath();
           ctx.moveTo(lv.startC * cW + cW / 2, ly);
           ctx.lineTo(endX, ly);
@@ -616,7 +674,7 @@ export default function Screener() {
         }
         ctx.setLineDash([]);
 
-        // Draw low lines - bullish (HL) in support color, bearish (LL) in resistance color
+        // Draw low lines
         ctx.lineWidth = hhllSettings.lineWidth;
         ctx.setLineDash(lineDash);
         for (let i = 0; i < lowLevels.length; i++) {
@@ -625,7 +683,7 @@ export default function Screener() {
           if (ly <= PT || ly >= PT + priceH) continue;
           const isLast = i === lowLevels.length - 1;
           const endX = isLast ? chartW : Math.min(lv.startC * cW + cW / 2 + ext * cW, chartW);
-          ctx.strokeStyle = lv.bullish ? hhllSettings.supColor : hhllSettings.resColor;
+          ctx.strokeStyle = lv.color;
           ctx.beginPath();
           ctx.moveTo(lv.startC * cW + cW / 2, ly);
           ctx.lineTo(endX, ly);
@@ -639,7 +697,7 @@ export default function Screener() {
         if (lastHigh) {
           const ly = pY(lastHigh.price);
           if (ly > PT && ly < PT + priceH) {
-            ctx.fillStyle = lastHigh.bullish ? hhllSettings.supColor : hhllSettings.resColor;
+            ctx.fillStyle = lastHigh.color;
             ctx.fillRect(chartW, ly - 9, PR, 18);
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 9px JetBrains Mono';
@@ -650,7 +708,7 @@ export default function Screener() {
         if (lastLow) {
           const ly = pY(lastLow.price);
           if (ly > PT && ly < PT + priceH) {
-            ctx.fillStyle = lastLow.bullish ? hhllSettings.supColor : hhllSettings.resColor;
+            ctx.fillStyle = lastLow.color;
             ctx.fillRect(chartW, ly - 9, PR, 18);
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 9px JetBrains Mono';
@@ -720,16 +778,20 @@ export default function Screener() {
           };
 
           if (hhllData.hh[gi] >= 0) {
-            drawArrowLabel('HH', pY(sl[c].h) - 2, true, '#0ecb81', '#000');
+            const col = hhllSettings.hhColor || '#0ecb81';
+            drawArrowLabel('HH', pY(sl[c].h) - 2, true, col, isLightColor(col) ? '#000' : '#fff');
           }
           if (hhllData.hl[gi] >= 0) {
-            drawArrowLabel('HL', pY(sl[c].l) + 2, false, '#0ecb81', '#000');
+            const col = hhllSettings.hlColor || '#3d7eff';
+            drawArrowLabel('HL', pY(sl[c].l) + 2, false, col, isLightColor(col) ? '#000' : '#fff');
           }
           if (hhllData.ll[gi] >= 0) {
-            drawArrowLabel('LL', pY(sl[c].l) + 2, false, '#f6465d', '#fff');
+            const col = hhllSettings.llColor || '#e040fb';
+            drawArrowLabel('LL', pY(sl[c].l) + 2, false, col, isLightColor(col) ? '#000' : '#fff');
           }
           if (hhllData.lh[gi] >= 0) {
-            drawArrowLabel('LH', pY(sl[c].h) - 2, true, '#f6465d', '#fff');
+            const col = hhllSettings.lhColor || '#f6465d';
+            drawArrowLabel('LH', pY(sl[c].h) - 2, true, col, isLightColor(col) ? '#000' : '#fff');
           }
         }
       }
@@ -1245,6 +1307,20 @@ export default function Screener() {
                   <span className="ind-label-sm">RB</span><input type="number" className="ind-period" value={chartIndicators.hhll.rightBars} min={1} max={20} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, rightBars: Math.max(1, parseInt(ev.target.value) || 1) } })} />
                   <span className="ind-label-sm">EXT</span><input type="number" className="ind-period" value={chartIndicators.hhll.lineExtension} min={1} max={100} onChange={ev => store.setChartIndicators({ ...chartIndicators, hhll: { ...chartIndicators.hhll, lineExtension: Math.max(1, parseInt(ev.target.value) || 5) } })} />
                 </div>
+                {/* HHLL Color Swatches */}
+                <div className="ind-sub" style={{ marginTop: 2 }}>
+                  <span className="ind-label-sm">HH</span>
+                  <div className="ind-color" style={{ background: chartIndicators.hhll.hhColor || '#0ecb81' }} onClick={(e) => openColorPicker('hhColor', e)} />
+                  <span className="ind-label-sm">HL</span>
+                  <div className="ind-color" style={{ background: chartIndicators.hhll.hlColor || '#3d7eff' }} onClick={(e) => openColorPicker('hlColor', e)} />
+                  <span className="ind-label-sm">LH</span>
+                  <div className="ind-color" style={{ background: chartIndicators.hhll.lhColor || '#f6465d' }} onClick={(e) => openColorPicker('lhColor', e)} />
+                  <span className="ind-label-sm">LL</span>
+                  <div className="ind-color" style={{ background: chartIndicators.hhll.llColor || '#e040fb' }} onClick={(e) => openColorPicker('llColor', e)} />
+                </div>
+                {cpTarget && ['hhColor', 'hlColor', 'lhColor', 'llColor'].includes(cpTarget) && (
+                  <ColorPicker colors={PRESET_COLORS} target={cpTarget} pos={cpPos} onPick={pickColor} onClose={() => setCpTarget(null)} />
+                )}
                 <div className="ind-row">
                   <label className="ind-toggle"><input type="checkbox" checked={chartIndicators.volSwingHighs.enabled} onChange={() => store.setChartIndicators({ ...chartIndicators, volSwingHighs: { ...chartIndicators.volSwingHighs, enabled: !chartIndicators.volSwingHighs.enabled } })} /><span className="sw"></span>Vol Swings</label>
                 </div>

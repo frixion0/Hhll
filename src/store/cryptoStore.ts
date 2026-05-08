@@ -164,8 +164,8 @@ export const useCryptoStore = create<CryptoStore>((set, get) => ({
   chartOffset: 0,
   chartIndicators: (() => {
     const cached = loadJSON('sq_ind4', DEF_IND);
-    // Migration: force HHLL defaults when cached settings are from old version (missing lineExtension)
-    if (!cached.hhll || cached.hhll.lineExtension === undefined) {
+    // Migration: force HHLL defaults when cached settings are from old version (missing lineExtension or color fields)
+    if (!cached.hhll || cached.hhll.lineExtension === undefined || cached.hhll.hhColor === undefined) {
       const migrated = { ...cached, hhll: { ...DEF_IND.hhll, enabled: cached.hhll?.enabled ?? false } };
       saveJSON('sq_ind4', migrated);
       return migrated;
