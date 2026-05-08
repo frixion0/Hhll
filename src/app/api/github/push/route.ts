@@ -95,28 +95,35 @@ export async function POST(request: NextRequest) {
     // Stage all
     await execAsync('git add -A', { cwd });
 
-    // Commit
+    // Commit (skip if nothing to stage, but still attempt push for unpushed commits)
+    let hadNewCommit = false;
     try {
       await execAsync(`git commit -m "${commitMsg.replace(/"/g, '\\"')}"`, { cwd });
+      hadNewCommit = true;
     } catch (e) {
       const err = e as { stderr?: string; stdout?: string };
       const output = (err.stderr || '') + (err.stdout || '');
-      if (output.includes('nothing to commit')) {
-        return NextResponse.json({ success: true, message: 'No new changes to push (already up to date)' });
+      if (!output.includes('nothing to commit')) {
+        throw e;
       }
-      throw e;
+      // Nothing new to commit — continue to push step (may have unpushed commits)
     }
 
-    // Push
+    // Push (always attempt — handles first push, new commits, or already-up-to-date)
     try {
       await execAsync('git push -u origin main', { cwd, timeout: 60000 });
       return NextResponse.json({
         success: true,
-        message: `Pushed to github.com/${username}/${repoName}`,
+        message: hadNewCommit
+          ? `✓ Pushed to github.com/${username}/${repoName}`
+          : `✓ Pushed to github.com/${username}/${repoName} (no new changes, synced existing commits)`,
       });
     } catch (e) {
-      const err = e as { stderr?: string };
-      const msg = err.stderr || (e as Error).message || 'Unknown error';
+      const err = e as { stderr?: string; stdout?: string };
+      const msg = (err.stderr || err.stdout || (e as Error).message || 'Unknown error');
+      if (msg.includes('already up to date') || msg.includes('Everything up-to-date')) {
+        return NextResponse.json({ success: true, message: `✓ Already up to date on github.com/${username}/${repoName}` });
+      }
       if (msg.includes('403') || msg.includes('Authentication failed')) {
         return NextResponse.json({ success: false, message: 'Push auth failed — token may lack "repo" scope' });
       }
