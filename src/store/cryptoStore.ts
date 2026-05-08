@@ -8,11 +8,30 @@ import { DEF_IND, DEFAULT_COLUMN_ORDER, DEFAULT_COLUMN_VISIBILITY, DEFAULT_VIEW_
 import { createEmptyIndicatorData } from '@/lib/indicators';
 
 // === Storage helpers ===
+function deepMerge<T extends Record<string, unknown>>(target: T, source: T): T {
+  const result = { ...target } as Record<string, unknown>;
+  for (const key of Object.keys(source)) {
+    const sv = source[key];
+    const tv = target[key];
+    if (sv && typeof sv === 'object' && !Array.isArray(sv) && tv && typeof tv === 'object' && !Array.isArray(tv)) {
+      result[key] = deepMerge(tv as Record<string, unknown>, sv as Record<string, unknown>);
+    } else if (!(key in target)) {
+      result[key] = sv;
+    }
+  }
+  return result as T;
+}
 function loadJSON<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
     const s = localStorage.getItem(key);
-    if (s) return JSON.parse(s);
+    if (s) {
+      const parsed = JSON.parse(s);
+      if (typeof parsed === 'object' && parsed !== null && typeof fallback === 'object' && fallback !== null) {
+        return deepMerge(parsed, fallback as Record<string, unknown>);
+      }
+      return parsed;
+    }
   } catch {}
   return fallback;
 }
@@ -143,7 +162,16 @@ export const useCryptoStore = create<CryptoStore>((set, get) => ({
   chartCandles: [],
   chartZoom: 150,
   chartOffset: 0,
-  chartIndicators: loadJSON('sq_ind4', DEF_IND),
+  chartIndicators: (() => {
+    const cached = loadJSON('sq_ind4', DEF_IND);
+    // Migration: force HHLL defaults when cached settings are from old version (missing lineExtension)
+    if (!cached.hhll || cached.hhll.lineExtension === undefined) {
+      const migrated = { ...cached, hhll: { ...DEF_IND.hhll, enabled: cached.hhll?.enabled ?? false } };
+      saveJSON('sq_ind4', migrated);
+      return migrated;
+    }
+    return cached;
+  })(),
   chartIndData: createEmptyIndicatorData(),
   panelOrder: loadJSON('sq_panelOrder', [...DEFAULT_PANEL_ORDER]) || [...DEFAULT_PANEL_ORDER],
 
